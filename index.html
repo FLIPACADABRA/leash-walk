@@ -335,14 +335,18 @@ function buildRigCat(coat,D){
   const ht=new T.Mesh(new T.TorusGeometry(1,0.055,8,48),harn);ht.scale.set(rx*0.97,(yt-yb)/2*0.97,1);ht.position.set(0,(yt+yb)/2,hz);ms.add(ht);
   const dr=new T.Mesh(new T.TorusGeometry(0.02,0.005,6,16),std(0xc8c8c4,{metalness:0.9,roughness:0.3}));dr.position.set(0,yt+0.006,hz);dr.rotation.y=Math.PI/2;ms.add(dr);
   const ring=new T.Object3D();ring.position.set(0,yt+0.02,hz);ms.add(ring);
-  // legs (order matches the procedural cat: front -x, front +x, back -x, back +x)
-  const W=nm=>new V3().fromArray(D.bones[idx[nm]].world);
-  const legs=[['0_Right_Limb_1','0_Right_Limb_2','0_Right_Limb_3',1],['0_Left_Limb_1','0_Left_Limb_2','0_Left_Limb_3',1],
-              ['1_Right_Limb_0','1_Right_Limb_1','1_Right_Limb_2',0],['1_Left_Limb_0','1_Left_Limb_1','1_Left_Limb_2',0]].map(([a,b,c,front])=>{
-    const A=W(a),B=W(b),C=W(c),rAB=Math.atan2(B.y-A.y,B.z-A.z),rBC=Math.atan2(C.y-B.y,C.z-B.z),rAC=Math.atan2(C.y-A.y,C.z-A.z);
-    const foot=ms.localToWorld(C.clone());
-    return {ui:idx[a],li:idx[b],ei:idx[c],A,B,C,L1:Math.hypot(B.y-A.y,B.z-A.z),L2:Math.hypot(C.y-B.y,C.z-B.z),rAB,rBC,sign:Math.sign(angDiff(rAC,rAB))||1,
-            front:!!front,s:C.x>0?1:-1,foot,t:foot.clone()}});
+  // legs: [shoulder blade | hip] -> upper -> lower -> wrist | hock -> paw   (order: front -x, front +x, back -x, back +x)
+  const rw=D.bones.map(b=>new V3().fromArray(b.world)),par=D.bones.map(b=>b.parent),restPos=bones.map(o=>o.position.clone());
+  const ang=(a,b)=>Math.atan2(rw[b].y-rw[a].y,rw[b].z-rw[a].z),len=(a,b)=>Math.hypot(rw[b].y-rw[a].y,rw[b].z-rw[a].z);
+  const mk=(front,sd)=>{
+    const S=front?idx[`0_${sd}_Limb_0`]:idx[sd==='Left'?'bone_15':'bone_19'];
+    const A=front?idx[`0_${sd}_Limb_1`]:S, B=front?idx[`0_${sd}_Limb_2`]:idx[`1_${sd}_Limb_0`];
+    const C=front?(idx[`0_${sd}_Wrist`]??idx[`0_${sd}_Limb_3`]):idx[`1_${sd}_Limb_1`], Pp=front?idx[`0_${sd}_Limb_3`]:idx[`1_${sd}_Limb_2`];
+    const rAC=ang(A,C),rAB=ang(A,B);
+    return {front,S,A,B,C,P:Pp,L1:len(A,B),L2:len(B,C),L3:C===Pp?0:len(C,Pp),rAB,rBC:ang(B,C),rCP:C===Pp?0:ang(C,Pp),sign:Math.sign(angDiff(rAC,rAB))||1,
+      s:sd==='Left'?1:-1,foot:ms.localToWorld(rw[Pp].clone()),t:ms.localToWorld(rw[Pp].clone())}};
+  const legs=[mk(true,'Right'),mk(true,'Left'),mk(false,'Right'),mk(false,'Left')];
+  const nb=bones.length,Q=()=>new T.Quaternion();
   // eyelids: caps in her mask colour over the painted eyes, attached to the head so they follow it
   const lids=[];
   if(D.eyes&&D.eyes.length&&idx.Head_2!=null){
@@ -356,45 +360,69 @@ function buildRigCat(coat,D){
   const ears=['ear_L','ear_R'].filter(nm=>idx[nm]!=null).map(nm=>({i:idx[nm],s:nm==='ear_L'?1:-1,flick:0,next:rnd(1,4)}));
   const shadow=makeBlob(0.4,0.66,0.95);
   return {root,roll,bp,head:bones[idx.Head_1],ears:[],eyes:[],legs:[],tail:[],ring,shadow,
-    rig:{bones,rest,Wr,WrInv,legs,ms,hip,ears,lids,neck:[idx.Head_0,idx.Head_1],tail:['bone_23','bone_24','bone_25','bone_26','Tail_0'].map(nm=>idx[nm]).filter(i=>i!=null),pitchK:0.55,crouchK:0.8}};
+    rig:{bones,rest,Wr,WrInv,legs,ms,hip,ears,lids,nb,par,rw,restPos,loc:bones.map(Q),cum:bones.map(Q),pc:bones.map(()=>new V3()),off:bones.map(()=>new V3()),spine:['Spine_0','Spine_1','Spine_2'].map(nm=>idx[nm]).filter(i=>i!=null),neck:[idx.Head_0,idx.Head_1],tail:['bone_23','bone_24','bone_25','bone_26','Tail_0'].map(nm=>idx[nm]).filter(i=>i!=null),pitchK:0.55,crouchK:0.8}};
 }
-const _qa=new T.Quaternion(),_qb=new T.Quaternion(),_qD=new T.Quaternion(),_ax=new V3(1,0,0),_ay=new V3(0,1,0),_az=new V3(0,0,1),_tv=new V3();
+const _qa=new T.Quaternion(),_qb=new T.Quaternion(),_qc=new T.Quaternion(),_qD=new T.Quaternion(),_ax=new V3(1,0,0),_ay=new V3(0,1,0),_az=new V3(0,0,1),_tv=new V3(),_tw=new V3();
 function qEul(x,y,z,out){out.setFromAxisAngle(_ay,y);if(x)out.multiply(_qa.setFromAxisAngle(_ax,x));if(z)out.multiply(_qa.setFromAxisAngle(_az,z));return out}
-function boneDelta(R,i,D){_qb.copy(R.WrInv[i]).multiply(D).multiply(R.Wr[i]);R.bones[i].quaternion.copy(R.rest[i]).multiply(_qb)}  // rotate bone by D in body space
+// Forward kinematics in body space: cum = accumulated rotation delta, pc = current joint position (rest + inherited motion + glide offsets)
+function rigFK(R){for(let i=0;i<R.nb;i++){const p=R.par[i];
+  if(p<0){R.cum[i].copy(R.loc[i]);R.pc[i].copy(R.rw[i]).add(R.off[i])}
+  else{R.cum[i].copy(R.cum[p]).multiply(R.loc[i]);R.pc[i].copy(R.rw[i]).sub(R.rw[p]).applyQuaternion(R.cum[p]).add(R.pc[p]).add(R.off[i])}}}
+function setWorld(R,i,D){const p=R.par[i];if(p<0)R.loc[i].copy(D);else R.loc[i].copy(_qc.copy(R.cum[p]).invert()).multiply(D)}  // give bone i this body-space rotation
+function ik2(R,L,Tz,Ty){const A=R.pc[L.A],L1=L.L1,L2=L.L2,dz=Tz-A.z,dy=Ty-A.y;
+  const dd=clamp(Math.hypot(dz,dy),Math.abs(L1-L2)+1e-3,L1+L2-1e-3),at=Math.atan2(dy,dz);
+  const a=Math.acos(clamp((L1*L1+dd*dd-L2*L2)/(2*L1*dd),-1,1)),nAB=at+L.sign*a;
+  const Bz=A.z+L1*Math.cos(nAB),By=A.y+L1*Math.sin(nAB),nBC=Math.atan2(A.y+dd*Math.sin(at)-By,A.z+dd*Math.cos(at)-Bz);
+  return [angDiff(nAB,L.rAB),angDiff(nBC,L.rBC)]}
 function animateRig(m,pose,legsMode,amp,pitch,hp,hy,tilt,dt){
-  const R=m.rig,D=_qD;
-  for(let i=0;i<R.bones.length;i++)R.bones[i].quaternion.copy(R.rest[i]);
-  qEul(hp*0.45,hy*0.5,0,D);boneDelta(R,R.neck[0],D);
-  qEul(hp*0.55,hy*0.5,tilt,D);boneDelta(R,R.neck[1],D);
+  const R=m.rig,D=_qD,ph=cat.phase,g=legsMode==='gait'?Math.min(1,amp*2.2):0;
+  for(let i=0;i<R.nb;i++){R.loc[i].identity();R.off[i].set(0,0,0)}
+  const offs=[0,Math.PI,Math.PI*1.5,Math.PI*0.5];
+  // body: cats roll their shoulders and hips; spine sways a little against the stride, head stays steady
+  const sway=Math.sin(ph)*0.055*g,roll=Math.cos(ph)*0.035*g;
+  R.spine.forEach((bi,k)=>{qEul(0,(k===1?sway:-sway*0.5),roll*(k===0?1:0.5),D);R.loc[bi].copy(D)});
+  rigFK(R);
+  qEul(hp*0.45,hy*0.5,0,D);R.loc[R.neck[0]].copy(D);   // spine sway nets to zero at the neck, so her head stays steady
+  qEul(hp*0.55,hy*0.5,tilt,D);R.loc[R.neck[1]].copy(D);
+  // tail: mood + counter-swing to the walk
   const n=R.tail.length;
   R.tail.forEach((bi,i)=>{const up=i===0?pose.tailUp-0.3:(i>=n-2?pose.tailCurl*0.8:0.06);
-    const sw=Math.sin(S.time*pose.tailFreq*Math.PI-i*0.6)*pose.tailAmp*(0.3+i*0.18);
-    qEul(up+(i===0?Math.sin(S.time*0.7)*0.05:0),sw,0,D);boneDelta(R,bi,D)});
+    const sw=Math.sin(S.time*pose.tailFreq*Math.PI-i*0.6)*pose.tailAmp*(0.3+i*0.18)+(i===0?-sway*1.4:0);
+    qEul(up+(i===0?Math.sin(S.time*0.7)*0.05:0),sw,0,D);R.loc[bi].copy(D)});
   R.ears.forEach(e=>{e.next-=dt;if(e.next<0){e.flick=1;e.next=rnd(1.5,5)}e.flick=Math.max(0,e.flick-dt*6);
-    const ea=pose.ears,fl=Math.sin(e.flick*Math.PI)*0.45;
-    qEul(ea*0.55-fl*0.6,0,e.s*(Math.min(0,ea)*0.9-fl*0.25),D);boneDelta(R,e.i,D)});
+    const ea=pose.ears,fl=Math.sin(e.flick*Math.PI)*0.45;qEul(ea*0.55-fl*0.6,0,e.s*(Math.min(0,ea)*0.9-fl*0.25),D);R.loc[e.i].copy(D)});
+  // shoulder-blade glide and hip hike per leg (in body space, before solving the legs)
+  R.legs.forEach((L,i)=>{const s=-Math.sin(ph+offs[i]),st=Math.cos(ph+offs[i]);
+    if(L.front){R.off[L.S].set(0,0.009*g*st,0.016*g*s);qEul(-s*0.16*g,0,0,D);setWorld(R,L.S,D)}
+    else R.off[L.S].set(0,0.008*g*st,0.011*g*s)});
+  rigFK(R);
   m.root.updateMatrixWorld(true);
-  const offs=[0,Math.PI,Math.PI*1.5,Math.PI*0.5],k=1-Math.exp(-12*dt);
+  const k=1-Math.exp(-12*dt);
   R.legs.forEach((L,i)=>{
-    let tx=L.foot.x,ty=L.foot.y,tz=L.foot.z,ik=true;const ph=cat.phase+offs[i];
-    if(legsMode==='gait'){tz+=-Math.sin(ph)*amp*0.16;ty+=Math.max(0,-Math.cos(ph))*0.03*Math.min(1,amp*3)}
-    else if(legsMode==='sit'||legsMode==='swat'){if(!L.front)tz+=0.075;else if(legsMode==='swat'&&i===1&&cat.t<0.45){tz+=0.1;ty=0.13}}
-    else if(legsMode==='fold'){if(L.front){tz-=0.05;ty=0.015}else{tz+=0.06;ty=0.015}}
+    const php=ph+offs[i],lift=legsMode==='gait'?Math.max(0,-Math.cos(php))*Math.min(1,amp*3):0;
+    let tx=L.foot.x,ty=L.foot.y,tz=L.foot.z,ik=true,seg=L.rCP;
+    if(legsMode==='gait'){tz+=-Math.sin(php)*amp*0.16;ty+=lift*0.03;seg=L.front?L.rCP-lift*1.1:L.rCP+Math.sin(php)*0.25*amp}
+    else if(legsMode==='sit'||legsMode==='swat'){if(!L.front){tz+=0.075;seg=-0.12}else if(legsMode==='swat'&&i===1&&cat.t<0.45){tz+=0.1;ty=0.13;seg=L.rCP-0.8}}
+    else if(legsMode==='fold'){if(L.front){tz-=0.05;ty=0.015;seg=-Math.PI+0.35}else{tz+=0.06;ty=0.015;seg=-0.12}}
     else if(legsMode==='reach'){if(L.front)tz+=0.13}
-    else if(legsMode==='scratch'){if(L.front){tz+=0.07;ty=0.3+L.s*Math.sin(S.time*11)*0.035}}
+    else if(legsMode==='scratch'){if(L.front){tz+=0.07;ty=0.3+L.s*Math.sin(S.time*11)*0.035;seg=L.rCP+0.6}}
     else if(legsMode==='splay')ik=false;
     L.t.x=lerp(L.t.x,tx,k);L.t.y=lerp(L.t.y,ty,k);L.t.z=lerp(L.t.z,tz,k);
-    if(!ik){qEul(L.front?-0.45:0.5,0,L.s*0.3,D);boneDelta(R,L.ui,D);return}
-    _tv.copy(L.t);m.root.localToWorld(_tv);R.ms.worldToLocal(_tv);   // paw target in body space
-    const A=L.A,L1=L.L1,L2=L.L2,dz=_tv.z-A.z,dy=_tv.y-A.y;
-    const dd=clamp(Math.hypot(dz,dy),Math.abs(L1-L2)+1e-3,L1+L2-1e-3),at=Math.atan2(dy,dz);
-    const a=Math.acos(clamp((L1*L1+dd*dd-L2*L2)/(2*L1*dd),-1,1)),nAB=at+L.sign*a;
-    const Bz=A.z+L1*Math.cos(nAB),By=A.y+L1*Math.sin(nAB),nBC=Math.atan2(A.y+dd*Math.sin(at)-By,A.z+dd*Math.cos(at)-Bz);
-    const th1=angDiff(nAB,L.rAB),th2=angDiff(nBC,L.rBC);
-    qEul(th1,0,0,D);boneDelta(R,L.ui,D);
-    qEul(th2-th1,0,0,D);boneDelta(R,L.li,D);
-    qEul(-pitch-th2,0,0,D);boneDelta(R,L.ei,D);   // keep the paw flat on the floor
+    L.seg=L.seg==null?seg:lerp(L.seg,seg,k);
+    if(!ik){qEul(L.front?-0.45:0.5,0,L.s*0.3,D);setWorld(R,L.A,D);rigFK(R);return}
+    _tv.copy(L.t);m.root.localToWorld(_tv);R.ms.worldToLocal(_tv);         // paw target in body space
+    const cz=_tv.z-L.L3*Math.cos(L.seg),cy=_tv.y-L.L3*Math.sin(L.seg);    // wrist / hock target
+    const [t1,t2]=ik2(R,L,cz,cy);
+    setWorld(R,L.A,qEul(t1,0,0,D));rigFK(R);
+    setWorld(R,L.B,qEul(t2,0,0,D));rigFK(R);
+    if(L.C!==L.P){setWorld(R,L.C,qEul(angDiff(L.seg,L.rCP),0,0,D));rigFK(R)}
+    const planted=1-clamp(lift*3,0,1),curl=angDiff(L.seg,L.rCP);
+    setWorld(R,L.P,qEul(lerp(curl+(L.front?0.35*lift:0),-pitch,planted),0,0,D));rigFK(R);   // paw flat on the floor, flicks back when lifted
   });
+  for(let i=0;i<R.nb;i++){const b=R.bones[i];
+    _qb.copy(R.WrInv[i]).multiply(R.loc[i]).multiply(R.Wr[i]);b.quaternion.copy(R.rest[i]).multiply(_qb);
+    const o=R.off[i];if(o.x||o.y||o.z){const p=R.par[i];_tw.copy(o);if(p>=0)_tw.applyQuaternion(_qc.copy(R.cum[p]).multiply(R.Wr[p]).invert());b.position.copy(R.restPos[i]).add(_tw)}
+    else b.position.copy(R.restPos[i])}
 }
 
 /* ---------------- poses ---------------- */
