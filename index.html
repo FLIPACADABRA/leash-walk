@@ -130,6 +130,7 @@ ol{margin:4px 0 14px;padding-left:22px}ol li{margin:4px 0;font-size:15px}
     <li>Open your hand over her and stroke to pet. Not too long.</li>
     <li>Tap <b>Treat</b> when she asks. <b>Reel</b>: tap to lock the length, hold to reel her in.</li>
   </ol>
+  <p class="fine">Willow's walk, trot and sit are retargeted from "Orange Tabby" by vinish.dev (CC BY 4.0).</p>
   <p class="fine" id="envNote">AR needs camera access over HTTPS. Works in Safari on iPhone and Chrome on Android. Use it in good light with room to walk.</p>
 </div></div>
 
@@ -300,6 +301,9 @@ function loadWillowModel(){
   sc.onload=()=>{if(window.WILLOW_MODEL){WMODEL=window.WILLOW_MODEL;if(S.catKey==='willow')setCat('willow')}};
   sc.onerror=()=>{};document.head.appendChild(sc);
 }
+let WANIMS=null;
+function loadWillowAnims(){if(window.WILLOW_ANIMS){WANIMS=window.WILLOW_ANIMS;return}
+  const sc=document.createElement('script');sc.src='willow-anims.js';sc.onload=()=>{WANIMS=window.WILLOW_ANIMS||null};sc.onerror=()=>{};document.head.appendChild(sc)}
 function b64arr(str,Type){const bin=atob(str),u8=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);return new Type(u8.buffer)}
 function willowTextures(){
   if(WTEX)return WTEX;const L=new T.TextureLoader();
@@ -346,7 +350,7 @@ function buildRigCat(coat,D){
     return {front,S,A,B,C,P:Pp,L1:len(A,B),L2:len(B,C),L3:C===Pp?0:len(C,Pp),rAB,rBC:ang(B,C),rCP:C===Pp?0:ang(C,Pp),sign:Math.sign(angDiff(rAC,rAB))||1,
       s:sd==='Left'?1:-1,foot:ms.localToWorld(rw[Pp].clone()),t:ms.localToWorld(rw[Pp].clone())}};
   const legs=[mk(true,'Right'),mk(true,'Left'),mk(false,'Right'),mk(false,'Left')];
-  const nb=bones.length,Q=()=>new T.Quaternion();
+  const nb=bones.length,Q=()=>new T.Quaternion(),spanK=(legs[0].foot.z-legs[2].foot.z)/0.253;
   // eyelids: caps in her mask colour over the painted eyes, attached to the head so they follow it
   const lids=[];
   if(D.eyes&&D.eyes.length&&idx.Head_2!=null){
@@ -360,7 +364,7 @@ function buildRigCat(coat,D){
   const ears=['ear_L','ear_R'].filter(nm=>idx[nm]!=null).map(nm=>({i:idx[nm],s:nm==='ear_L'?1:-1,flick:0,next:rnd(1,4)}));
   const shadow=makeBlob(0.4,0.66,0.95);
   return {root,roll,bp,head:bones[idx.Head_1],ears:[],eyes:[],legs:[],tail:[],ring,shadow,
-    rig:{bones,rest,Wr,WrInv,legs,ms,hip,ears,lids,nb,par,rw,restPos,loc:bones.map(Q),cum:bones.map(Q),pc:bones.map(()=>new V3()),off:bones.map(()=>new V3()),spine:['Spine_0','Spine_1','Spine_2'].map(nm=>idx[nm]).filter(i=>i!=null),neck:[idx.Head_0,idx.Head_1],tail:['bone_23','bone_24','bone_25','bone_26','Tail_0'].map(nm=>idx[nm]).filter(i=>i!=null),pitchK:0.55,crouchK:0.8}};
+    rig:{bones,rest,Wr,WrInv,legs,ms,hip,ears,lids,nb,par,rw,restPos,loc:bones.map(Q),cum:bones.map(Q),pc:bones.map(()=>new V3()),off:bones.map(()=>new V3()),spine:['Spine_0','Spine_1','Spine_2'].map(nm=>idx[nm]).filter(i=>i!=null),rootI:idx.Root,spanK,pivot:new V3(0,0.31,-0.045),cw:0,clip:{cur:null,prev:null,u:0,pu:0,fade:1,F:new Float32Array(63),P:new Float32Array(63)},map:['Spine_0','Spine_2','Head_0','Head_1','ear_L','ear_R','bone_23','bone_24','bone_25','bone_26','Tail_0'].map(nm=>idx[nm]??-1),neck:[idx.Head_0,idx.Head_1],tail:['bone_23','bone_24','bone_25','bone_26','Tail_0'].map(nm=>idx[nm]).filter(i=>i!=null),pitchK:0.55,crouchK:0.8}};
 }
 const _qa=new T.Quaternion(),_qb=new T.Quaternion(),_qc=new T.Quaternion(),_qD=new T.Quaternion(),_ax=new V3(1,0,0),_ay=new V3(0,1,0),_az=new V3(0,0,1),_tv=new V3(),_tw=new V3();
 function qEul(x,y,z,out){out.setFromAxisAngle(_ay,y);if(x)out.multiply(_qa.setFromAxisAngle(_ax,x));if(z)out.multiply(_qa.setFromAxisAngle(_az,z));return out}
@@ -374,12 +378,34 @@ function ik2(R,L,Tz,Ty){const A=R.pc[L.A],L1=L.L1,L2=L.L2,dz=Tz-A.z,dy=Ty-A.y;
   const a=Math.acos(clamp((L1*L1+dd*dd-L2*L2)/(2*L1*dd),-1,1)),nAB=at+L.sign*a;
   const Bz=A.z+L1*Math.cos(nAB),By=A.y+L1*Math.sin(nAB),nBC=Math.atan2(A.y+dd*Math.sin(at)-By,A.z+dd*Math.cos(at)-Bz);
   return [angDiff(nAB,L.rAB),angDiff(nBC,L.rBC)]}
+// ---- retargeted cat clips ("Orange Tabby" by vinish.dev, CC BY 4.0): body rotations copied, legs follow the clip's paw paths
+const CLIP_OF={explore:'loco',trot:'loco',follow:'loco',goSniff:'loco',goScratch:'loco',goEat:'loco',stalk:'loco',pounce:'loco',
+  sit:'Sit',ask:'Sit',proud:'Sit',plant:'Sit',lookback:'Idle',sniff:'Idle'};
+const ZS={Walk:1.15,Trot:1.35,Run:1.5},MAXHZ={Walk:2.4,Trot:3.6,Run:4};
+function clipFrame(name,u,out){const c=WANIMS.clips[name],n=c.n,f=c.f,x=((u%1)+1)%1*n,i0=Math.floor(x)%n,i1=(i0+1)%n,t=x-Math.floor(x);
+  for(let k=0;k<63;k++)out[k]=f[i0*63+k]+(f[i1*63+k]-f[i0*63+k])*t}
+function stepClip(R,dt){
+  const C=R.clip,want=WANIMS?CLIP_OF[cat.state]:null;
+  R.cw=lerp(R.cw,want?1:0,1-Math.exp(-5*dt));
+  if(!WANIMS||R.cw<0.002)return false;
+  let name=C.cur||'Idle';const sp=Math.abs(cat.spd);
+  if(want==='loco')name=sp<0.03?'Idle':sp<0.45?'Walk':sp<1.0?'Trot':'Run';else if(want)name=want;
+  if(name!==C.cur){C.prev=C.cur;C.pu=C.u;C.fade=C.prev?0:1;C.cur=name;if(!ZS[name])C.u=0}
+  const c=WANIMS.clips[name];
+  C.u+=dt*(ZS[name]?Math.min(MAXHZ[name],sp/Math.max(0.01,c.stride*ZS[name])):1/c.len);
+  if(C.prev&&C.fade<1){C.fade=Math.min(1,C.fade+dt*4);if(ZS[C.prev])C.pu+=dt*Math.min(MAXHZ[C.prev],sp/Math.max(0.01,WANIMS.clips[C.prev].stride*ZS[C.prev]));else C.pu+=dt/WANIMS.clips[C.prev].len}
+  clipFrame(name,C.u,C.F);
+  if(C.prev&&C.fade<1){clipFrame(C.prev,ZS[name]&&ZS[C.prev]?C.u:C.pu,C.P);for(let k=0;k<63;k++)C.F[k]=C.P[k]+(C.F[k]-C.P[k])*C.fade}
+  return true}
+const _qe=new T.Quaternion(),_qf=new T.Quaternion();
+function cq(F,k,out){return out.set(F[k],F[k+1],F[k+2],F[k+3]).normalize()}
 function animateRig(m,pose,legsMode,amp,pitch,hp,hy,tilt,dt){
   const R=m.rig,D=_qD,ph=cat.phase,g=legsMode==='gait'?Math.min(1,amp*2.2):0;
   for(let i=0;i<R.nb;i++){R.loc[i].identity();R.off[i].set(0,0,0)}
   const offs=[0,Math.PI,Math.PI*1.5,Math.PI*0.5];
   // body: cats roll their shoulders and hips; spine sways a little against the stride, head stays steady
-  const sway=Math.sin(ph)*0.055*g,roll=Math.cos(ph)*0.035*g;
+  const useClip=stepClip(R,dt),w=useClip?R.cw:0,F=R.clip.F;
+  const sway=Math.sin(ph)*0.055*g*(1-w),roll=Math.cos(ph)*0.035*g*(1-w);
   R.spine.forEach((bi,k)=>{qEul(0,(k===1?sway:-sway*0.5),roll*(k===0?1:0.5),D);R.loc[bi].copy(D)});
   rigFK(R);
   qEul(hp*0.45,hy*0.5,0,D);R.loc[R.neck[0]].copy(D);   // spine sway nets to zero at the neck, so her head stays steady
@@ -391,15 +417,32 @@ function animateRig(m,pose,legsMode,amp,pitch,hp,hy,tilt,dt){
     qEul(up+(i===0?Math.sin(S.time*0.7)*0.05:0),sw,0,D);R.loc[bi].copy(D)});
   R.ears.forEach(e=>{e.next-=dt;if(e.next<0){e.flick=1;e.next=rnd(1.5,5)}e.flick=Math.max(0,e.flick-dt*6);
     const ea=pose.ears,fl=Math.sin(e.flick*Math.PI)*0.45;qEul(ea*0.55-fl*0.6,0,e.s*(Math.min(0,ea)*0.9-fl*0.25),D);R.loc[e.i].copy(D)});
+  if(w>0){   // layer the clip under her mood: neck/ears/tail keep looking, mood lift and flicks
+    R.map.forEach((bi,j)=>{if(bi<0)return;cq(F,j*4,_qe);
+      if(j===0||j===1){R.loc[bi].slerp(_qe,w)}
+      else{if(j===6)_qe.multiply(_qf.setFromAxisAngle(_ax,pose.tailUp-0.55));_qf.copy(_qe).multiply(R.loc[bi]);R.loc[bi].slerp(j>=6?_qe:_qf,w)}});
+    if(R.spine[1]!=null)R.loc[R.spine[1]].slerp(_qf.identity(),w);
+    if(R.rootI!=null){cq(F,44,_qe);_qf.identity().slerp(_qe,w);R.loc[R.rootI].copy(_qf);
+      _tw.copy(R.pivot).sub(R.rw[R.rootI]);const pv=_tw.clone().applyQuaternion(_qf);R.off[R.rootI].copy(_tw).sub(pv).add(_tv.set(F[48],F[49],F[50]).multiplyScalar(1.3*w))}
+  }
   // shoulder-blade glide and hip hike per leg (in body space, before solving the legs)
-  R.legs.forEach((L,i)=>{const s=-Math.sin(ph+offs[i]),st=Math.cos(ph+offs[i]);
-    if(L.front){R.off[L.S].set(0,0.009*g*st,0.016*g*s);qEul(-s*0.16*g,0,0,D);setWorld(R,L.S,D)}
-    else R.off[L.S].set(0,0.008*g*st,0.011*g*s)});
+  R.legs.forEach((L,i)=>{let s=-Math.sin(ph+offs[i]),st=Math.cos(ph+offs[i]);
+    if(w>0&&R.clip.cur){const c=WANIMS.clips[R.clip.cur],gg=ZS[R.clip.cur]?1:0;s=lerp(s,clamp(F[51+i*3+1]/Math.max(0.01,c.stride/2),-1,1),w);st=lerp(st,F[51+i*3]<0.003?1:-1,w*gg)}
+    const gl=Math.max(g,w&&ZS[R.clip.cur]?w:0);
+    if(L.front){R.off[L.S].set(0,0.009*gl*st,0.016*gl*s);qEul(-s*0.16*gl,0,0,D);setWorld(R,L.S,D)}
+    else R.off[L.S].add(_tw.set(0,0.008*gl*st,0.011*gl*s))});
   rigFK(R);
   m.root.updateMatrixWorld(true);
+  if(w>0&&R.rootI!=null){   // floor fit: if the copied pose lifts her chest beyond leg reach, lower her body until the front paws reach the floor
+    let drop=0;
+    for(const L of R.legs){if(!L.front)continue;_tv.copy(L.foot);m.root.localToWorld(_tv);R.ms.worldToLocal(_tv);
+      const A=R.pc[L.A],reach=(L.L1+L.L2+L.L3)*0.95,dzz=_tv.z-A.z,need=Math.sqrt(Math.max(0,reach*reach-dzz*dzz));drop=Math.max(drop,(A.y-_tv.y)-need)}
+    if(drop>0){R.off[R.rootI].y-=drop*w;rigFK(R)}
+  }
   const k=1-Math.exp(-12*dt);
   R.legs.forEach((L,i)=>{
-    const php=ph+offs[i],lift=legsMode==='gait'?Math.max(0,-Math.cos(php))*Math.min(1,amp*3):0;
+    const php=ph+offs[i];let lift=legsMode==='gait'?Math.max(0,-Math.cos(php))*Math.min(1,amp*3):0;
+    if(w>0&&R.clip.cur)lift=lerp(lift,clamp(F[51+i*3]/0.02,0,1),w);
     let tx=L.foot.x,ty=L.foot.y,tz=L.foot.z,ik=true,seg=L.rCP;
     if(legsMode==='gait'){tz+=-Math.sin(php)*amp*0.16;ty+=lift*0.03;seg=L.front?L.rCP-lift*1.1:L.rCP+Math.sin(php)*0.25*amp}
     else if(legsMode==='sit'||legsMode==='swat'){if(!L.front){tz+=0.075;seg=-0.12}else if(legsMode==='swat'&&i===1&&cat.t<0.45){tz+=0.1;ty=0.13;seg=L.rCP-0.8}}
@@ -407,6 +450,8 @@ function animateRig(m,pose,legsMode,amp,pitch,hp,hy,tilt,dt){
     else if(legsMode==='reach'){if(L.front)tz+=0.13}
     else if(legsMode==='scratch'){if(L.front){tz+=0.07;ty=0.3+L.s*Math.sin(S.time*11)*0.035;seg=L.rCP+0.6}}
     else if(legsMode==='splay')ik=false;
+    if(w>0&&ik&&R.clip.cur){const zs=ZS[R.clip.cur]||R.spanK,ys=L.front?0.8:1.1;
+      tx=lerp(tx,L.foot.x,w);ty=lerp(ty,L.foot.y+F[51+i*3]*ys,w);tz=lerp(tz,L.foot.z+F[51+i*3+1]*zs,w);seg=lerp(seg,L.rCP+F[51+i*3+2],w)}
     L.t.x=lerp(L.t.x,tx,k);L.t.y=lerp(L.t.y,ty,k);L.t.z=lerp(L.t.z,tz,k);
     L.seg=L.seg==null?seg:lerp(L.seg,seg,k);
     if(!ik){qEul(L.front?-0.45:0.5,0,L.s*0.3,D);setWorld(R,L.A,D);rigFK(R);return}
@@ -493,6 +538,7 @@ function moveTo(p,speed,stop=0.1,dt){
   const dx=p.x-cat.x,dz=p.z-cat.z,d=Math.hypot(dx,dz);
   if(d<=stop){cat.want=0;return d}
   const dy=angDiff(cat.yaw,Math.atan2(dx,dz));cat.yaw+=clamp(dy,-4*dt,4*dt);
+  if(cat.m&&cat.m.rig&&speed<2)speed*=0.65;
   cat.want=speed*clamp(Math.cos(dy)*1.4-0.2,0,1)*clamp((d-stop)/0.25,0.3,1);return d}
 function face(p,dt){const dy=angDiff(cat.yaw,Math.atan2(p.x-cat.x,p.z-cat.z));cat.yaw+=clamp(dy,-3*dt,3*dt);cat.want=0}
 
@@ -955,7 +1001,7 @@ function animateCat(dt){
   let crouch=pose.crouch;if(cat.state==='wiggle')m.roll.rotation.z=Math.sin(S.time*14)*0.06;else m.roll.rotation.z=pose.roll;
   if(cat.state==='eat')crouch+=Math.sin(S.time*9)*0.004;
   m.roll.position.y=Math.sin(pose.roll)*(m.rig?0.135:0.075);
-  const rig=m.rig,pitch=rig?pose.pitch*rig.pitchK:pose.pitch;if(rig)crouch=Math.max(crouch*rig.crouchK,-0.072);
+  const rig=m.rig,pitch=rig?pose.pitch*rig.pitchK*(1-rig.cw):pose.pitch;if(rig)crouch=Math.max(crouch*rig.crouchK,-0.072)*(1-rig.cw);
   const bpY=(rig?rig.hip.y:0.2)+crouch+bob;m.bp.position.y=bpY;m.bp.rotation.x=pitch;
   // head
   let hp=pose.hp,hy=pose.hy;
@@ -1018,7 +1064,7 @@ let hudT=0;
 /* ---------------- loop ---------------- */
 function resize(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
 addEventListener('resize',resize);resize();
-loadWillowModel();setCat(S.catKey);scene.background=SKY;scene.fog=new T.Fog(SKY,10,40);
+loadWillowModel();loadWillowAnims();setCat(S.catKey);scene.background=SKY;scene.fog=new T.Fog(SKY,10,40);
 let last=performance.now();
 function frame(now){
   const dt=Math.min(0.05,Math.max(0.001,(now-last)/1000));last=now;
