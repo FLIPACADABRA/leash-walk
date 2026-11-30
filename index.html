@@ -51,6 +51,7 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
 .bubble:after{content:"";position:absolute;left:50%;bottom:-7px;margin-left:-7px;border:7px solid transparent;border-bottom:0;border-top-color:#fffaf0}
 .bubble svg{width:22px;height:22px}
 .bubble.on{display:flex}
+.heart{position:absolute;left:0;top:0;width:30px;height:30px;pointer-events:none}.heart svg{width:100%;height:100%;filter:drop-shadow(0 2px 5px rgba(0,0,0,.3))}
 .arrow{position:absolute;left:0;top:0;width:46px;height:46px;margin:-23px 0 0 -23px;display:none;border-radius:50%;background:var(--leash);box-shadow:0 3px 12px rgba(0,0,0,.3)}
 .arrow svg{width:46px;height:46px}
 .arrow.on{display:block}
@@ -361,10 +362,17 @@ function buildRigCat(coat,D){
       lid.scale.set(0.0135,0.0105,0.004);lid.visible=false;ms.add(lid);lid.updateMatrixWorld(true);bones[idx.Head_2].attach(lid);
       lids.push({m:lid,sy:0.0105})});
   }
+  let mouth=null;   // dark mouth cavity on the head + tongue on the jaw, only shown while the jaw is open
+  if(D.mouth&&idx.jaw!=null&&idx.Head_2!=null){
+    const cav=new T.Mesh(new T.SphereGeometry(1,16,10),std(0x2b1416,{roughness:0.8}));cav.position.fromArray(D.mouth.cavity);cav.scale.set(0.022,0.013,0.03);
+    const tg=new T.Mesh(new T.SphereGeometry(1,12,8),std(0xd98a90,{roughness:0.45}));tg.position.fromArray(D.mouth.tongue);tg.scale.set(0.013,0.0045,0.02);
+    [cav,tg].forEach(o=>{o.visible=false;ms.add(o);o.updateMatrixWorld(true)});bones[idx.Head_2].attach(cav);bones[idx.jaw].attach(tg);
+    mouth={cav,tg,i:idx.jaw};
+  }
   const ears=['ear_L','ear_R'].filter(nm=>idx[nm]!=null).map(nm=>({i:idx[nm],s:nm==='ear_L'?1:-1,flick:0,next:rnd(1,4)}));
   const shadow=makeBlob(0.4,0.66,0.95);
   return {root,roll,bp,head:bones[idx.Head_1],ears:[],eyes:[],legs:[],tail:[],ring,shadow,
-    rig:{bones,rest,Wr,WrInv,legs,ms,hip,ears,lids,nb,par,rw,restPos,loc:bones.map(Q),cum:bones.map(Q),pc:bones.map(()=>new V3()),off:bones.map(()=>new V3()),spine:['Spine_0','Spine_1','Spine_2'].map(nm=>idx[nm]).filter(i=>i!=null),rootI:idx.Root,spanK,pivot:new V3(0,0.31,-0.045),cw:0,clip:{cur:null,prev:null,u:0,pu:0,fade:1,F:new Float32Array(63),P:new Float32Array(63)},map:['Spine_0','Spine_2','Head_0','Head_1','ear_L','ear_R','bone_23','bone_24','bone_25','bone_26','Tail_0'].map(nm=>idx[nm]??-1),neck:[idx.Head_0,idx.Head_1],tail:['bone_23','bone_24','bone_25','bone_26','Tail_0'].map(nm=>idx[nm]).filter(i=>i!=null),pitchK:0.55,crouchK:0.8}};
+    rig:{bones,rest,Wr,WrInv,legs,ms,hip,ears,lids,mouth,nb,par,rw,restPos,loc:bones.map(Q),cum:bones.map(Q),pc:bones.map(()=>new V3()),off:bones.map(()=>new V3()),spine:['Spine_0','Spine_1','Spine_2'].map(nm=>idx[nm]).filter(i=>i!=null),rootI:idx.Root,spanK,pivot:new V3(0,0.31,-0.045),cw:0,clip:{cur:null,prev:null,u:0,pu:0,fade:1,F:new Float32Array(63),P:new Float32Array(63)},map:['Spine_0','Spine_2','Head_0','Head_1','ear_L','ear_R','bone_23','bone_24','bone_25','bone_26','Tail_0'].map(nm=>idx[nm]??-1),neck:[idx.Head_0,idx.Head_1],tail:['bone_23','bone_24','bone_25','bone_26','Tail_0'].map(nm=>idx[nm]).filter(i=>i!=null),pitchK:0.55,crouchK:0.8}};
 }
 const _qa=new T.Quaternion(),_qb=new T.Quaternion(),_qc=new T.Quaternion(),_qD=new T.Quaternion(),_ax=new V3(1,0,0),_ay=new V3(0,1,0),_az=new V3(0,0,1),_tv=new V3(),_tw=new V3();
 function qEul(x,y,z,out){out.setFromAxisAngle(_ay,y);if(x)out.multiply(_qa.setFromAxisAngle(_ax,x));if(z)out.multiply(_qa.setFromAxisAngle(_az,z));return out}
@@ -380,7 +388,7 @@ function ik2(R,L,Tz,Ty){const A=R.pc[L.A],L1=L.L1,L2=L.L2,dz=Tz-A.z,dy=Ty-A.y;
   return [angDiff(nAB,L.rAB),angDiff(nBC,L.rBC)]}
 // ---- retargeted cat clips ("Orange Tabby" by vinish.dev, CC BY 4.0): body rotations copied, legs follow the clip's paw paths
 const CLIP_OF={explore:'loco',trot:'loco',follow:'loco',goSniff:'loco',goScratch:'loco',goEat:'loco',stalk:'loco',pounce:'loco',
-  sit:'Sit',ask:'Sit',proud:'Sit',plant:'Sit',lookback:'Idle',sniff:'Idle'};
+  sit:'Sit',ask:'Sit',proud:'Sit',plant:'Sit',lookback:'Idle',sniff:'Idle',happy:'Idle'};
 const ZS={Walk:1.15,Trot:1.35,Run:1.5},MAXHZ={Walk:2.4,Trot:3.6,Run:4};
 function clipFrame(name,u,out){const c=WANIMS.clips[name],n=c.n,f=c.f,x=((u%1)+1)%1*n,i0=Math.floor(x)%n,i1=(i0+1)%n,t=x-Math.floor(x);
   for(let k=0;k<63;k++)out[k]=f[i0*63+k]+(f[i1*63+k]-f[i0*63+k])*t}
@@ -415,12 +423,16 @@ function animateRig(m,pose,legsMode,amp,pitch,hp,hy,tilt,dt){
   R.tail.forEach((bi,i)=>{const up=i===0?pose.tailUp-0.3:(i>=n-2?pose.tailCurl*0.8:0.06);
     const sw=Math.sin(S.time*pose.tailFreq*Math.PI-i*0.6)*pose.tailAmp*(0.3+i*0.18)+(i===0?-sway*1.4:0);
     qEul(up+(i===0?Math.sin(S.time*0.7)*0.05:0),sw,0,D);R.loc[bi].copy(D)});
+  if(R.mouth){cat.mouthT=Math.max(0,(cat.mouthT||0)-dt);const u=cat.mouthT>0?1-cat.mouthT/cat.mouthDur:1,
+    jaw=cat.mouthT>0?Math.pow(Math.sin(Math.PI*u),0.7)*(cat.mouthDur<0.4?0.3:0.45):0;
+    qEul(jaw,0,0,D);R.loc[R.mouth.i].copy(D);R.mouth.cav.visible=R.mouth.tg.visible=jaw>0.03}
   R.ears.forEach(e=>{e.next-=dt;if(e.next<0){e.flick=1;e.next=rnd(1.5,5)}e.flick=Math.max(0,e.flick-dt*6);
     const ea=pose.ears,fl=Math.sin(e.flick*Math.PI)*0.45;qEul(ea*0.55-fl*0.6,0,e.s*(Math.min(0,ea)*0.9-fl*0.25),D);R.loc[e.i].copy(D)});
   if(w>0){   // layer the clip under her mood: neck/ears/tail keep looking, mood lift and flicks
     R.map.forEach((bi,j)=>{if(bi<0)return;cq(F,j*4,_qe);
       if(j===0||j===1){R.loc[bi].slerp(_qe,w)}
-      else{if(j===6)_qe.multiply(_qf.setFromAxisAngle(_ax,pose.tailUp-0.55));_qf.copy(_qe).multiply(R.loc[bi]);R.loc[bi].slerp(j>=6?_qe:_qf,w)}});
+      else{if(j===6)_qe.multiply(_qf.setFromAxisAngle(_ax,pose.tailUp-0.55));
+        if(j>=6){const ti=j-6;_qe.multiply(_qf.setFromAxisAngle(_ay,Math.sin(S.time*pose.tailFreq*Math.PI-ti*0.6)*pose.tailAmp*(0.3+ti*0.18)));if(ti>0&&pose.tailUp>1.2)_qe.multiply(_qf.setFromAxisAngle(_ax,(pose.tailUp-1.2)*0.35))}_qf.copy(_qe).multiply(R.loc[bi]);R.loc[bi].slerp(j>=6?_qe:_qf,w)}});
     if(R.spine[1]!=null)R.loc[R.spine[1]].slerp(_qf.identity(),w);
     if(R.rootI!=null){cq(F,44,_qe);_qf.identity().slerp(_qe,w);R.loc[R.rootI].copy(_qf);
       _tw.copy(R.pivot).sub(R.rw[R.rootI]);const pv=_tw.clone().applyQuaternion(_qf);R.off[R.rootI].copy(_tw).sub(pv).add(_tv.set(F[48],F[49],F[50]).multiplyScalar(1.3*w))}
@@ -448,7 +460,7 @@ function animateRig(m,pose,legsMode,amp,pitch,hp,hy,tilt,dt){
     else if(legsMode==='sit'||legsMode==='swat'){if(!L.front){tz+=0.075;seg=-0.12}else if(legsMode==='swat'&&i===1&&cat.t<0.45){tz+=0.1;ty=0.13;seg=L.rCP-0.8}}
     else if(legsMode==='fold'){if(L.front){tz-=0.05;ty=0.015;seg=-Math.PI+0.35}else{tz+=0.06;ty=0.015;seg=-0.12}}
     else if(legsMode==='reach'){if(L.front)tz+=0.13}
-    else if(legsMode==='scratch'){if(L.front){tz+=0.07;ty=0.3+L.s*Math.sin(S.time*11)*0.035;seg=L.rCP+0.6}}
+    else if(legsMode==='scratch'){if(L.front){const reach=cat.focus?Math.hypot(cat.focus.pos.x-cat.x,cat.focus.pos.z-cat.z)-0.125:L.foot.z+0.07;tz=Math.min(reach,L.foot.z+0.2);ty=0.3+L.s*Math.sin(S.time*11)*0.035;seg=L.rCP+0.6}}
     else if(legsMode==='splay')ik=false;
     if(w>0&&ik&&R.clip.cur){const zs=ZS[R.clip.cur]||R.spanK,ys=L.front?0.8:1.1;
       tx=lerp(tx,L.foot.x,w);ty=lerp(ty,L.foot.y+F[51+i*3]*ys,w);tz=lerp(tz,L.foot.z+F[51+i*3+1]*zs,w);seg=lerp(seg,L.rCP+F[51+i*3+2],w)}
@@ -481,7 +493,7 @@ const POSES={
   ask:{pitch:-0.62,crouch:-0.085,legs:'sit',tailUp:1.15,tailCurl:-0.45,tailAmp:0.15,lookCam:1,ears:0.15},
   loaf:{crouch:-0.115,legs:'fold',tailUp:-0.1,tailCurl:0.4,tailAmp:0.04,eyes:0.4,hp:0.1},
   pet:{crouch:-0.11,legs:'fold',tailUp:0.25,tailAmp:0.12,tailFreq:0.9,eyes:0.18,lookCam:0.55,hp:-0.15,ears:-0.1},
-  flop:{roll:1.32,legs:'splay',tailUp:-0.1,tailAmp:0.35,tailFreq:1.1,eyes:0.55,ears:-0.35},
+  flop:{crouch:-0.115,legs:'fold',tailUp:-0.15,tailCurl:0.2,tailAmp:0.45,tailFreq:2.2,eyes:0.55,ears:-0.6,hp:0.15},   // sulky plop (no rolling over)
   eat:{crouch:-0.05,pitch:0.3,hp:0.7,legs:'stand',tailUp:0.25,ears:0.1},
   stalk:{crouch:-0.075,pitch:0.04,hp:-0.08,tailUp:-0.2,tailAmp:0.06,tailFreq:6,ears:0.3},
   wiggle:{crouch:-0.085,pitch:0.1,hp:-0.12,legs:'stand',tailUp:-0.15,tailAmp:0.25,tailFreq:7,ears:0.35},
@@ -489,10 +501,11 @@ const POSES={
   scratch:{pitch:-0.95,legs:'scratch',tailUp:0.75,tailAmp:0.3,hp:-0.3,ears:0.05},
   stretch:{pitch:0.32,legs:'reach',tailUp:1.25,tailCurl:0.1,eyes:0.12,hp:-0.38,ears:-0.25},
   lookback:{lookCam:1,legs:'stand',tailUp:0.9,tailCurl:-0.3},
+  happy:{lookCam:0.7,legs:'stand',tailUp:1.6,tailCurl:-0.15,tailAmp:0.16,tailFreq:6,ears:0.3,eyes:0.9},
   swat:{pitch:-0.62,crouch:-0.085,legs:'swat',ears:-0.7,tailAmp:0.6,tailFreq:5,lookCam:1}
 };
 const STATE_POSE={explore:'walk',trot:'trot',follow:'walk',goSniff:'walk',goScratch:'walk',goEat:'trot',sniff:'sniff',scratch:'scratch',stretch:'stretch',
-  sit:'sit',loaf:'loaf',flop:'flop',ask:'ask',eat:'eat',stalk:'stalk',wiggle:'wiggle',pounce:'pounce',proud:'proud',lookback:'lookback',pet:'pet',swat:'swat',plant:'plant'};
+  sit:'sit',loaf:'loaf',flop:'flop',ask:'ask',eat:'eat',stalk:'stalk',wiggle:'wiggle',pounce:'pounce',proud:'proud',lookback:'lookback',pet:'pet',swat:'swat',plant:'plant',happy:'happy'};
 const RESIST=new Set(['sniff','eat','scratch','flop','sit','loaf','plant','ask','pet','stretch','wiggle','lookback','proud','swat']);
 
 /* ---------------- cat runtime ---------------- */
@@ -550,11 +563,11 @@ function catAI(dt){
     case 'explore':case 'trot':{const d=moveTo(cat.target,st==='trot'?1.05:0.42,0.12,dt);if(d<0.15||cat.t>cat.dur)nextState();break}
     case 'follow':{const f=playerFwd();const tgt={x:hand.world.x+f.x*0.2,z:hand.world.z+f.z*0.2};moveTo(tgt,1.25,0.55,dt);
       if(S.time-S.lastMoveT>2.2&&cat.t>1.5)nextState();break}
-    case 'goSniff':{const d=moveTo(cat.focus.pos,0.45,0.2,dt);if(d<0.23)setState('sniff',rnd(2.5,4));else if(cat.t>cat.dur)nextState();break}
+    case 'goSniff':{const BIG=!!(cat.m&&cat.m.rig),d=moveTo(cat.focus.pos,0.45,BIG?0.33:0.2,dt);if(d<(BIG?0.36:0.23))setState('sniff',rnd(2.5,4));else if(cat.t>cat.dur)nextState();break}
     case 'sniff':face(cat.focus.pos,dt);if(cat.t>cat.dur){cat.focus.sniffed=true;moment('sniffed a flower');nextState()}break;
-    case 'goScratch':{const d=moveTo(cat.focus.pos,0.5,0.3,dt);if(d<0.34)setState('scratch',rnd(2.6,4));else if(cat.t>cat.dur)nextState();break}
+    case 'goScratch':{const BIG=!!(cat.m&&cat.m.rig),d=moveTo(cat.focus.pos,0.5,BIG?0.42:0.3,dt);if(d<(BIG?0.46:0.34))setState('scratch',rnd(2.6,4));else if(cat.t>cat.dur)nextState();break}
     case 'scratch':face(cat.focus.pos,dt);if(Math.random()<dt*3)scratchSnd();if(cat.t>cat.dur){cat.scratchCd=rnd(35,50);moment('scratched a stump');setState('stretch',2.4)}break;
-    case 'goEat':{const d=moveTo(cat.focus.pos,0.75,0.13,dt);if(d<0.17)setState('eat',2.2);else if(cat.t>8)nextState();break}
+    case 'goEat':{const BIG=!!(cat.m&&cat.m.rig),d=moveTo(cat.focus.pos,0.75,BIG?0.29:0.13,dt);if(d<(BIG?0.33:0.17))setState('eat',2.2);else if(cat.t>8)nextState();break}
     case 'eat':face(cat.focus.pos,dt);if(Math.random()<dt*4)crunch();if(cat.t>cat.dur)finishTreat();break;
     case 'stalk':{const d=moveTo(cat.focus.pos,0.22,1.15,dt);if(d<1.25)setState('wiggle',rnd(0.9,1.6));else if(cat.t>cat.dur||cat.focus.flee)nextState();break}
     case 'wiggle':face(cat.focus.pos,dt);if(cat.t>cat.dur){cat.target={x:cat.focus.pos.x,z:cat.focus.pos.z};setState('pounce',0.6)}break;
@@ -562,6 +575,7 @@ function catAI(dt){
       if(cat.t>cat.dur){if(cat.focus){moment('chased a butterfly');S.trust+=4}cat.focus=null;setState('proud',2)}break}
     case 'ask':face(cam,dt);cat.meowT+=dt;if(cat.meowT>2.7){cat.meowT=0;meow(Math.random()<0.5?1:0);bubble('treat',pick(['mrrp?','mew','mrrrow']),2.2)}
       if(cat.t>cat.dur){if(S.running){S.trust-=6;S.annoy+=0.25;toast(`${NAME()} gave up on that treat.`)}setState('plant',3)}break;
+    case 'happy':cat.want=0;if(Math.random()<dt*1.6)heartBurst(1);if(cat.t>cat.dur)nextState();break;
     case 'lookback':cat.want=0;cat.lookT+=dt;if(cat.t>cat.dur){if(S.running){S.trust+=2;bubble('heart','',1.2)}nextState()}break;
     case 'pet':cat.want=0;if(!hand.petting){cat.petIdle+=dt;if(cat.petIdle>1.4){purr(false);setState('loaf',rnd(1.5,3))}}else cat.petIdle=0;break;
     case 'swat':cat.want=0;if(cat.t>cat.dur){setState('sit',1.6)}break;
@@ -760,7 +774,7 @@ function tossTreat(){
   audio();if(!S.running)return;
   if(S.treats<=0){toast('Out of treats. One refills every 20 seconds.');return}
   S.treats--;const f=new V3(Math.sin(cat.yaw),0,Math.cos(cat.yaw));
-  const tgt=new V3(cat.x+f.x*0.24,0.009,cat.z+f.z*0.24),start=hand.world.clone(),tt=0.65;
+  const ahead=cat.m&&cat.m.rig?0.36:0.24,tgt=new V3(cat.x+f.x*ahead,0.009,cat.z+f.z*ahead),start=hand.world.clone(),tt=0.65;
   const it=spawn('treat',start);it.vel.set((tgt.x-start.x)/tt,(tgt.y-start.y)/tt+0.5*9.8*tt,(tgt.z-start.z)/tt);blip();
 }
 function treatLanded(it){
@@ -769,8 +783,8 @@ function treatLanded(it){
   cat.wasAsking=cat.state==='ask';cat.focus=it;if(cat.state==='pet')purr(false);setState('goEat',8);
 }
 function finishTreat(){const it=cat.focus;if(it)despawn(it);cat.focus=null;S.full+=1;
-  if(cat.wasAsking){S.trust+=12;moment('got the treat she asked for');bubble('heart','',1.6)}else{S.trust+=4;bubble('heart','',1.1)}
-  cat.wasAsking=false;S.annoy=Math.max(0,S.annoy-0.2);setState(Math.random()<0.5?'sit':'lookback',2.2)}
+  if(cat.wasAsking){S.trust+=12;moment('got the treat she asked for');heartBurst(10)}else{S.trust+=4;heartBurst(5)}
+  cat.wasAsking=false;S.annoy=Math.max(0,S.annoy-0.2);setState('happy',3.2)}
 function petCheck(dt){
   hand.petting=false;if(!cat.m)return;const c=project(new V3(cat.x,0.2*COATS[S.catKey].scale,cat.z));if(c.behind)return;
   const dist=camera.position.distanceTo(new V3(cat.x,0.2,cat.z)),rad=0.24*focalPx()/Math.max(0.3,dist);
@@ -789,7 +803,7 @@ function petCheck(dt){
 let AC=null,purrNode=null;
 function audio(){if(!AC){try{AC=new(window.AudioContext||window.webkitAudioContext)()}catch(e){return}}if(AC.state==='suspended')AC.resume()}
 function noiseBuf(sec){const b=AC.createBuffer(1,AC.sampleRate*sec,AC.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;return b}
-function meow(kind){if(!AC||!S.sound)return;const t=AC.currentTime,o=AC.createOscillator(),f=AC.createBiquadFilter(),g=AC.createGain();
+function meow(kind){cat.mouthDur=kind?0.32:0.68;cat.mouthT=cat.mouthDur;if(!AC||!S.sound)return;const t=AC.currentTime,o=AC.createOscillator(),f=AC.createBiquadFilter(),g=AC.createGain();
   const base=(kind?640:520)*(S.catKey==='cirrus'?1.15:1),dur=kind?0.32:0.68;o.type='sawtooth';f.type='bandpass';f.Q.value=3.5;
   o.frequency.setValueAtTime(base*0.8,t);o.frequency.linearRampToValueAtTime(base*1.35,t+dur*0.35);o.frequency.linearRampToValueAtTime(base*0.85,t+dur);
   f.frequency.setValueAtTime(900,t);f.frequency.linearRampToValueAtTime(1900,t+dur*0.4);f.frequency.linearRampToValueAtTime(1000,t+dur);
@@ -814,6 +828,11 @@ const ICONS={
   bang:'<svg viewBox="0 0 24 24"><rect x="10" y="3" width="4" height="12" rx="2" fill="#d2553a"/><circle cx="12" cy="19.5" r="2.2" fill="#d2553a"/></svg>',
   zz:'<svg viewBox="0 0 24 24" fill="none" stroke="#5a6b78" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h6l-6 7h6M14 4h6l-6 7h6"/></svg>',
   meh:'<svg viewBox="0 0 24 24" fill="none" stroke="#5a6b78" stroke-width="2.4" stroke-linecap="round"><path d="M5 12h14"/></svg>'};
+function heartBurst(n){if(!cat.m||!S.running)return;cat.m.head.getWorldPosition(_v);_v.y+=0.1;const p=project(_v);if(p.behind)return;
+  for(let i=0;i<n;i++){const h=document.createElement('div');h.className='heart';h.innerHTML=ICONS.heart;h.style.left=p.x+'px';h.style.top=p.y+'px';$('hud').appendChild(h);
+    const dx=rnd(-70,70),dy=-rnd(80,170),sc=rnd(0.6,1.35),dur=rnd(1100,1800);
+    try{const a=h.animate([{transform:'translate(-50%,-50%) scale(.2)',opacity:0},{transform:`translate(calc(-50% + ${dx*0.3}px),calc(-50% + ${dy*0.3}px)) scale(${sc})`,opacity:1,offset:0.25},
+      {transform:`translate(calc(-50% + ${dx}px),calc(-50% + ${dy}px)) scale(${sc*0.85})`,opacity:0}],{duration:dur,delay:i*rnd(40,110),easing:'cubic-bezier(.2,.7,.3,1)',fill:'both'});a.onfinish=()=>h.remove()}catch(e){setTimeout(()=>h.remove(),1500)}}}
 let bubbleT=0;
 function bubble(icon,text,dur){const b=$('bubble');b.innerHTML=(ICONS[icon]||'')+(text?`<span>${text}</span>`:'');b.classList.add('on');bubbleT=dur}
 let toastT=0;
@@ -949,7 +968,7 @@ function simulate(dt){
         const R2=Rr(),ov=Math.max(0,d-R2);cat.x-=dx/d*ov;cat.z-=dz/d*ov;
         if(RESIST.has(cat.state)){cat.dragAcc+=ov;S.trust-=ov*5;S.annoy+=ov*0.25;
           if(cat.dragAcc>0.35){cat.dragAcc=0;if(cat.state==='pet')purr(false);
-            if(S.annoy>0.5&&cat.state!=='flop'){setState('flop',rnd(4,7));toast(`${NAME()} flopped. Give her slack and wait.`)}
+            if(S.annoy>0.5&&cat.state!=='flop'){setState('flop',rnd(4,7));toast(`${NAME()} plopped down in protest. Give her slack and wait.`)}
             else if(cat.state!=='flop'&&cat.state!=='plant'){setState('plant',2.5);tip('drag','Dragging her makes her plant. Give her a second.')}}}
         else if(['explore','trot','goSniff','goScratch','stalk'].includes(cat.state)){cat.dragAcc+=ov;if(cat.dragAcc>0.3){cat.dragAcc=0;setState('follow',6)}}
       }
@@ -970,6 +989,9 @@ function simulate(dt){
     const ringPos=cat.ringW,dist3=Math.hypot(nx-hand.world.x,ringY-hand.world.y,nz-hand.world.z);
     rope.slack=rope.len-dist3;
     if(!rope.locked&&!S.reelHeld&&rope.slack>0.06)rope.len=Math.max(Math.max(MINLEN,dist3+0.05),rope.len-1.6*dt);
+    // stumps are solid
+    for(const it of items){if(it.type!=='stump'||it.gone)continue;const sd=Math.hypot(nx-it.pos.x,nz-it.pos.z),mn=cat.m&&cat.m.rig?0.38:0.28;
+      if(sd<mn&&sd>1e-4){nx=it.pos.x+(nx-it.pos.x)/sd*mn;nz=it.pos.z+(nz-it.pos.z)/sd*mn}}
     // keep cat out of the player's feet
     const pd=Math.hypot(nx-S.player.x,nz-S.player.z);if(pd<0.42){nx=S.player.x+(nx-S.player.x)/pd*0.42;nz=S.player.z+(nz-S.player.z)/pd*0.42}
     // yank detection
@@ -1019,6 +1041,7 @@ function animateCat(dt){
   // eyes / blink
   cat.blinkT-=dt;if(cat.blinkT<0){cat.blink=0;cat.blinkT=rnd(2,5)}cat.blink=Math.min(1,cat.blink+dt*8);
   let eo=pose.eyes*(cat.blink<0.5?0.1:1);if(cat.state==='lookback'){const lt=cat.lookT;if(lt>0.6&&lt<1.5)eo=0.15}
+  if(cat.state==='ask'){const c=cat.t%3.4;if(c>1.1&&c<2.4)eo=Math.min(eo,1-Math.sin((c-1.1)/1.3*Math.PI)*0.88)}   // slow blinks while begging
   for(const y of m.eyes)y.scale.y=Math.max(0.08,eo);
   if(m.rig&&m.rig.lids)for(const l of m.rig.lids){const c=clamp(1-eo,0,1);l.m.visible=c>0.04;l.m.scale.y=l.sy*Math.max(0.05,c)}
   // legs
