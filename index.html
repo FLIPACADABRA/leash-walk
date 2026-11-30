@@ -109,7 +109,7 @@ ol{margin:4px 0 14px;padding-left:22px}ol li{margin:4px 0;font-size:15px}
   <div class="chip handchip" id="handChip"><span class="dot" id="handDot"></span><span id="handTxt">Hand: finger mode</span></div>
   <div class="controls">
     <button class="btn turn" id="leftBtn" aria-label="Turn left"><svg width="22" height="22" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="#f2ece0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-    <button class="btn treat" id="treatBtn">Treat<small>toss one</small></button>
+    <button class="btn treat" id="treatBtn">Treat<small>tap toss · hold churu</small></button>
     <button class="btn" id="lockBtn">Reel<small id="lockSub">tap lock · hold in</small></button>
     <button class="btn" id="walkBtn">Walk<small>hold</small></button>
     <button class="btn turn" id="rightBtn" aria-label="Turn right"><svg width="22" height="22" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" fill="none" stroke="#f2ece0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
@@ -329,13 +329,13 @@ function buildRigCat(coat,D){
   const tex=willowTextures();
   const mesh=new T.SkinnedMesh(g,new T.MeshStandardMaterial({map:tex.c,normalMap:tex.n,roughness:0.9,metalness:0}));
   mesh.frustumCulled=false;ms.add(mesh);
-  const hip=new V3(0,0.30,-0.05).multiplyScalar(MS);
+  const EXT=D.legExt||0,hip=new V3(0,0.30+EXT,-0.05).multiplyScalar(MS);
   bp.position.set(0,hip.y,hip.z);off.position.set(0,-hip.y-0.021*MS,-hip.z);
   root.updateMatrixWorld(true);mesh.bind(new T.Skeleton(bones));
   // pink harness fitted to her chest, behind the ruff
   let rx=0,yt=0,yb=1;const hz=0.17;
-  for(let i=0;i<n;i++){const y=P[i*3+1],z=P[i*3+2];if(Math.abs(z-hz)<0.012&&y>0.22&&y<0.47){rx=Math.max(rx,Math.abs(P[i*3]));yt=Math.max(yt,y);yb=Math.min(yb,y)}}
-  if(!rx){rx=0.17;yt=0.46;yb=0.24}
+  for(let i=0;i<n;i++){const y=P[i*3+1],z=P[i*3+2];if(Math.abs(z-hz)<0.012&&y>0.22+EXT&&y<0.47+EXT){rx=Math.max(rx,Math.abs(P[i*3]));yt=Math.max(yt,y);yb=Math.min(yb,y)}}
+  if(!rx){rx=0.17;yt=0.46+EXT;yb=0.24+EXT}
   const harn=std(coat.harness,{roughness:0.6});
   const ht=new T.Mesh(new T.TorusGeometry(1,0.055,8,48),harn);ht.scale.set(rx*0.97,(yt-yb)/2*0.97,1);ht.position.set(0,(yt+yb)/2,hz);ms.add(ht);
   const dr=new T.Mesh(new T.TorusGeometry(0.02,0.005,6,16),std(0xc8c8c4,{metalness:0.9,roughness:0.3}));dr.position.set(0,yt+0.006,hz);dr.rotation.y=Math.PI/2;ms.add(dr);
@@ -364,15 +364,16 @@ function buildRigCat(coat,D){
   }
   let mouth=null;   // dark mouth cavity on the head + tongue on the jaw, only shown while the jaw is open
   if(D.mouth&&idx.jaw!=null&&idx.Head_2!=null){
-    const cav=new T.Mesh(new T.SphereGeometry(1,16,10),std(0x2b1416,{roughness:0.8}));cav.position.fromArray(D.mouth.cavity);cav.scale.set(0.022,0.013,0.03);
-    const tg=new T.Mesh(new T.SphereGeometry(1,12,8),std(0xd98a90,{roughness:0.45}));tg.position.fromArray(D.mouth.tongue);tg.scale.set(0.013,0.0045,0.02);
-    [cav,tg].forEach(o=>{o.visible=false;ms.add(o);o.updateMatrixWorld(true)});bones[idx.Head_2].attach(cav);bones[idx.jaw].attach(tg);
-    mouth={cav,tg,i:idx.jaw};
+    const cav=new T.Mesh(new T.SphereGeometry(1,16,10),std(0xc0656f,{roughness:0.6}));cav.position.fromArray(D.mouth.cavity);cav.scale.set(0.021,0.012,0.028);
+    const thr=new T.Mesh(new T.SphereGeometry(1,12,8),std(0x4a1a20,{roughness:0.8}));thr.position.fromArray(D.mouth.throat||D.mouth.cavity);thr.scale.set(0.013,0.008,0.012);
+    const tg=new T.Mesh(new T.SphereGeometry(1,12,8),std(0xe58e98,{roughness:0.4}));tg.position.fromArray(D.mouth.tongue);tg.scale.set(0.012,0.0042,0.019);
+    [cav,thr,tg].forEach(o=>{o.visible=false;ms.add(o);o.updateMatrixWorld(true)});bones[idx.Head_2].attach(cav);bones[idx.Head_2].attach(thr);bones[idx.jaw].attach(tg);
+    mouth={cav,thr,tg,i:idx.jaw,tp:tg.position.clone(),ts:tg.scale.clone(),tz:new V3(0,0,1).applyQuaternion(tg.quaternion).normalize(),lick:0};
   }
   const ears=['ear_L','ear_R'].filter(nm=>idx[nm]!=null).map(nm=>({i:idx[nm],s:nm==='ear_L'?1:-1,flick:0,next:rnd(1,4)}));
   const shadow=makeBlob(0.4,0.66,0.95);
   return {root,roll,bp,head:bones[idx.Head_1],ears:[],eyes:[],legs:[],tail:[],ring,shadow,
-    rig:{bones,rest,Wr,WrInv,legs,ms,hip,ears,lids,mouth,nb,par,rw,restPos,loc:bones.map(Q),cum:bones.map(Q),pc:bones.map(()=>new V3()),off:bones.map(()=>new V3()),spine:['Spine_0','Spine_1','Spine_2'].map(nm=>idx[nm]).filter(i=>i!=null),rootI:idx.Root,spanK,pivot:new V3(0,0.31,-0.045),cw:0,clip:{cur:null,prev:null,u:0,pu:0,fade:1,F:new Float32Array(63),P:new Float32Array(63)},map:['Spine_0','Spine_2','Head_0','Head_1','ear_L','ear_R','bone_23','bone_24','bone_25','bone_26','Tail_0'].map(nm=>idx[nm]??-1),neck:[idx.Head_0,idx.Head_1],tail:['bone_23','bone_24','bone_25','bone_26','Tail_0'].map(nm=>idx[nm]).filter(i=>i!=null),pitchK:0.55,crouchK:0.8}};
+    rig:{bones,rest,Wr,WrInv,legs,ms,hip,ears,lids,mouth,nb,par,rw,restPos,loc:bones.map(Q),cum:bones.map(Q),pc:bones.map(()=>new V3()),off:bones.map(()=>new V3()),spine:['Spine_0','Spine_1','Spine_2'].map(nm=>idx[nm]).filter(i=>i!=null),rootI:idx.Root,spanK,pivot:new V3(0,0.31+EXT,-0.045),cw:0,clip:{cur:null,prev:null,u:0,pu:0,fade:1,F:new Float32Array(63),P:new Float32Array(63)},map:['Spine_0','Spine_2','Head_0','Head_1','ear_L','ear_R','bone_23','bone_24','bone_25','bone_26','Tail_0'].map(nm=>idx[nm]??-1),neck:[idx.Head_0,idx.Head_1],tail:['bone_23','bone_24','bone_25','bone_26','Tail_0'].map(nm=>idx[nm]).filter(i=>i!=null),pitchK:0.55,crouchK:0.8}};
 }
 const _qa=new T.Quaternion(),_qb=new T.Quaternion(),_qc=new T.Quaternion(),_qD=new T.Quaternion(),_ax=new V3(1,0,0),_ay=new V3(0,1,0),_az=new V3(0,0,1),_tv=new V3(),_tw=new V3();
 function qEul(x,y,z,out){out.setFromAxisAngle(_ay,y);if(x)out.multiply(_qa.setFromAxisAngle(_ax,x));if(z)out.multiply(_qa.setFromAxisAngle(_az,z));return out}
@@ -388,8 +389,8 @@ function ik2(R,L,Tz,Ty){const A=R.pc[L.A],L1=L.L1,L2=L.L2,dz=Tz-A.z,dy=Ty-A.y;
   return [angDiff(nAB,L.rAB),angDiff(nBC,L.rBC)]}
 // ---- retargeted cat clips ("Orange Tabby" by vinish.dev, CC BY 4.0): body rotations copied, legs follow the clip's paw paths
 const CLIP_OF={explore:'loco',trot:'loco',follow:'loco',goSniff:'loco',goScratch:'loco',goEat:'loco',stalk:'loco',pounce:'loco',
-  sit:'Sit',ask:'Sit',proud:'Sit',plant:'Sit',lookback:'Idle',sniff:'Idle',happy:'Idle'};
-const ZS={Walk:1.15,Trot:1.35,Run:1.5},MAXHZ={Walk:2.4,Trot:3.6,Run:4};
+  sit:'Sit',ask:'Sit',proud:'Sit',plant:'Sit',lookback:'Idle',sniff:'Idle',happy:'Idle',lick:'Sit',goLick:'loco'};
+const ZS={Walk:1.35,Trot:1.55,Run:1.7},MAXHZ={Walk:2.2,Trot:3.4,Run:4};
 function clipFrame(name,u,out){const c=WANIMS.clips[name],n=c.n,f=c.f,x=((u%1)+1)%1*n,i0=Math.floor(x)%n,i1=(i0+1)%n,t=x-Math.floor(x);
   for(let k=0;k<63;k++)out[k]=f[i0*63+k]+(f[i1*63+k]-f[i0*63+k])*t}
 function stepClip(R,dt){
@@ -423,9 +424,11 @@ function animateRig(m,pose,legsMode,amp,pitch,hp,hy,tilt,dt){
   R.tail.forEach((bi,i)=>{const up=i===0?pose.tailUp-0.3:(i>=n-2?pose.tailCurl*0.8:0.06);
     const sw=Math.sin(S.time*pose.tailFreq*Math.PI-i*0.6)*pose.tailAmp*(0.3+i*0.18)+(i===0?-sway*1.4:0);
     qEul(up+(i===0?Math.sin(S.time*0.7)*0.05:0),sw,0,D);R.loc[bi].copy(D)});
-  if(R.mouth){cat.mouthT=Math.max(0,(cat.mouthT||0)-dt);const u=cat.mouthT>0?1-cat.mouthT/cat.mouthDur:1,
-    jaw=cat.mouthT>0?Math.pow(Math.sin(Math.PI*u),0.7)*(cat.mouthDur<0.4?0.3:0.45):0;
-    qEul(jaw,0,0,D);R.loc[R.mouth.i].copy(D);R.mouth.cav.visible=R.mouth.tg.visible=jaw>0.03}
+  if(R.mouth){const M=R.mouth;cat.mouthT=Math.max(0,(cat.mouthT||0)-dt);const u=cat.mouthT>0?1-cat.mouthT/cat.mouthDur:1;
+    let jaw=cat.mouthT>0?Math.pow(Math.sin(Math.PI*u),0.7)*(cat.mouthDur<0.4?0.17:0.27):0,ext=0;
+    if(cat.state==='lick'){M.lick+=dt*3.3;ext=Math.pow(Math.max(0,Math.sin(M.lick*Math.PI*2)),1.4);jaw=Math.max(jaw,0.07+0.09*ext)}   // fast churu licks
+    M.tg.position.copy(M.tp).addScaledVector(M.tz,ext*0.019);M.tg.scale.set(M.ts.x*(1+ext*0.3),M.ts.y*(1+ext*0.4),M.ts.z*(1+ext*0.8));
+    qEul(jaw,0,0,D);R.loc[M.i].copy(D);M.cav.visible=M.thr.visible=M.tg.visible=jaw>0.03}
   R.ears.forEach(e=>{e.next-=dt;if(e.next<0){e.flick=1;e.next=rnd(1.5,5)}e.flick=Math.max(0,e.flick-dt*6);
     const ea=pose.ears,fl=Math.sin(e.flick*Math.PI)*0.45;qEul(ea*0.55-fl*0.6,0,e.s*(Math.min(0,ea)*0.9-fl*0.25),D);R.loc[e.i].copy(D)});
   if(w>0){   // layer the clip under her mood: neck/ears/tail keep looking, mood lift and flicks
@@ -462,7 +465,7 @@ function animateRig(m,pose,legsMode,amp,pitch,hp,hy,tilt,dt){
     else if(legsMode==='reach'){if(L.front)tz+=0.13}
     else if(legsMode==='scratch'){if(L.front){const reach=cat.focus?Math.hypot(cat.focus.pos.x-cat.x,cat.focus.pos.z-cat.z)-0.125:L.foot.z+0.07;tz=Math.min(reach,L.foot.z+0.2);ty=0.3+L.s*Math.sin(S.time*11)*0.035;seg=L.rCP+0.6}}
     else if(legsMode==='splay')ik=false;
-    if(w>0&&ik&&R.clip.cur){const zs=ZS[R.clip.cur]||R.spanK,ys=L.front?0.8:1.1;
+    if(w>0&&ik&&R.clip.cur){const zs=ZS[R.clip.cur]||R.spanK,ys=L.front?1.0:1.25;
       tx=lerp(tx,L.foot.x,w);ty=lerp(ty,L.foot.y+F[51+i*3]*ys,w);tz=lerp(tz,L.foot.z+F[51+i*3+1]*zs,w);seg=lerp(seg,L.rCP+F[51+i*3+2],w)}
     L.t.x=lerp(L.t.x,tx,k);L.t.y=lerp(L.t.y,ty,k);L.t.z=lerp(L.t.z,tz,k);
     L.seg=L.seg==null?seg:lerp(L.seg,seg,k);
@@ -501,15 +504,16 @@ const POSES={
   scratch:{pitch:-0.95,legs:'scratch',tailUp:0.75,tailAmp:0.3,hp:-0.3,ears:0.05},
   stretch:{pitch:0.32,legs:'reach',tailUp:1.25,tailCurl:0.1,eyes:0.12,hp:-0.38,ears:-0.25},
   lookback:{lookCam:1,legs:'stand',tailUp:0.9,tailCurl:-0.3},
+  lick:{pitch:-0.62,crouch:-0.085,legs:'sit',tailUp:0.35,tailCurl:0.1,tailAmp:0.08,tailFreq:1,eyes:0.42,lookCam:1,ears:0.25},
   happy:{lookCam:0.7,legs:'stand',tailUp:1.6,tailCurl:-0.15,tailAmp:0.16,tailFreq:6,ears:0.3,eyes:0.9},
   swat:{pitch:-0.62,crouch:-0.085,legs:'swat',ears:-0.7,tailAmp:0.6,tailFreq:5,lookCam:1}
 };
 const STATE_POSE={explore:'walk',trot:'trot',follow:'walk',goSniff:'walk',goScratch:'walk',goEat:'trot',sniff:'sniff',scratch:'scratch',stretch:'stretch',
-  sit:'sit',loaf:'loaf',flop:'flop',ask:'ask',eat:'eat',stalk:'stalk',wiggle:'wiggle',pounce:'pounce',proud:'proud',lookback:'lookback',pet:'pet',swat:'swat',plant:'plant',happy:'happy'};
-const RESIST=new Set(['sniff','eat','scratch','flop','sit','loaf','plant','ask','pet','stretch','wiggle','lookback','proud','swat']);
+  sit:'sit',loaf:'loaf',flop:'flop',ask:'ask',eat:'eat',stalk:'stalk',wiggle:'wiggle',pounce:'pounce',proud:'proud',lookback:'lookback',pet:'pet',swat:'swat',plant:'plant',happy:'happy',lick:'lick',goLick:'trot'};
+const RESIST=new Set(['sniff','eat','scratch','flop','sit','loaf','plant','ask','pet','stretch','wiggle','lookback','proud','swat','lick']);
 
 /* ---------------- cat runtime ---------------- */
-const cat={m:null,x:0,z:-1.4,yaw:Math.PI,spd:0,want:0,state:'sit',t:0,dur:3,focus:null,target:{x:0,z:0},
+const cat={m:null,lookAt:null,noseOff:0.3,x:0,z:-1.4,yaw:Math.PI,spd:0,want:0,state:'sit',t:0,dur:3,focus:null,target:{x:0,z:0},
   pose:Object.assign({},P0),legsMode:'gait',phase:0,blinkT:2,blink:1,meowT:0,pulling:0,pullT:0,pullDir:new V3(),
   petT:0,petIdle:0,petCd:0,scratchCd:6,askTimer:rnd(25,40),dragAcc:0,yankCd:0,lookT:0,ringW:new V3()};
 function setCat(key){
@@ -551,7 +555,7 @@ function moveTo(p,speed,stop=0.1,dt){
   const dx=p.x-cat.x,dz=p.z-cat.z,d=Math.hypot(dx,dz);
   if(d<=stop){cat.want=0;return d}
   const dy=angDiff(cat.yaw,Math.atan2(dx,dz));cat.yaw+=clamp(dy,-4*dt,4*dt);
-  if(cat.m&&cat.m.rig&&speed<2)speed*=0.65;
+  if(cat.m&&cat.m.rig&&speed<2)speed*=0.85;
   cat.want=speed*clamp(Math.cos(dy)*1.4-0.2,0,1)*clamp((d-stop)/0.25,0.3,1);return d}
 function face(p,dt){const dy=angDiff(cat.yaw,Math.atan2(p.x-cat.x,p.z-cat.z));cat.yaw+=clamp(dy,-3*dt,3*dt);cat.want=0}
 
@@ -575,6 +579,13 @@ function catAI(dt){
       if(cat.t>cat.dur){if(cat.focus){moment('chased a butterfly');S.trust+=4}cat.focus=null;setState('proud',2)}break}
     case 'ask':face(cam,dt);cat.meowT+=dt;if(cat.meowT>2.7){cat.meowT=0;meow(Math.random()<0.5?1:0);bubble('treat',pick(['mrrp?','mew','mrrrow']),2.2)}
       if(cat.t>cat.dur){if(S.running){S.trust-=6;S.annoy+=0.25;toast(`${NAME()} gave up on that treat.`)}setState('plant',3)}break;
+    case 'goLick':{if(!churu.on){nextState();break}const f=churu.tip,dx=f.x-cat.x,dz=f.z-cat.z,dd=Math.hypot(dx,dz);
+      moveTo({x:f.x-dx/dd*cat.noseOff,z:f.z-dz/dd*cat.noseOff},0.8,0.03,dt);if(dd-cat.noseOff<0.06)setState('lick',99);else if(cat.t>9)nextState();break}
+    case 'lick':{if(!churu.on){purr(false);setState(churu.amt<0.75?'happy':'sit',3.2);if(churu.amt<0.75)heartBurst(6);break}
+      const f=churu.tip,ldx=f.x-cat.x,ldz=f.z-cat.z,ld=Math.hypot(ldx,ldz)||1;if(ld-cat.noseOff>0.18){setState('goLick',9);break}
+      if(moveTo({x:f.x-ldx/ld*cat.noseOff,z:f.z-ldz/ld*cat.noseOff},0.25,0.015,dt)<0.015)face(f,dt);   // creep so her mouth stays on the tip
+      churu.amt-=dt/9;if(S.running&&S.petBonus<60){S.trust+=3*dt;S.petBonus+=dt}if(Math.random()<dt*1.4)heartBurst(1);
+      if(churu.amt<=0){churuEnd(true)}break}
     case 'happy':cat.want=0;if(Math.random()<dt*1.6)heartBurst(1);if(cat.t>cat.dur)nextState();break;
     case 'lookback':cat.want=0;cat.lookT+=dt;if(cat.t>cat.dur){if(S.running){S.trust+=2;bubble('heart','',1.2)}nextState()}break;
     case 'pet':cat.want=0;if(!hand.petting){cat.petIdle+=dt;if(cat.petIdle>1.4){purr(false);setState('loaf',rnd(1.5,3))}}else cat.petIdle=0;break;
@@ -770,6 +781,31 @@ function updateItems(dt){
 }
 
 /* ---------------- treats & petting ---------------- */
+/* ---------------- churu: hold Treat to offer a lickable treat at her face height ---------------- */
+const churu={on:false,amt:1,tip:new V3(),g:null,blob:null};
+function buildChuru(){const g=new T.Group(),body=new T.Group();g.add(body);
+  const tube=new T.Mesh(new T.CylinderGeometry(0.0075,0.0068,0.125,14),std(0xf3c233,{roughness:0.45}));tube.rotation.x=Math.PI/2;tube.position.z=0.065;body.add(tube);
+  const band=new T.Mesh(new T.CylinderGeometry(0.0078,0.0078,0.03,14),std(0xe5487d,{roughness:0.5}));band.rotation.x=Math.PI/2;band.position.z=0.055;body.add(band);
+  const tipc=new T.Mesh(new T.CylinderGeometry(0.004,0.0068,0.012,12),std(0xf3c233,{roughness:0.45}));tipc.rotation.x=-Math.PI/2;tipc.position.z=0.0;body.add(tipc);
+  const blob=new T.Mesh(new T.SphereGeometry(0.006,12,10),std(0xd9a273,{roughness:0.35}));blob.position.z=-0.007;body.add(blob);
+  g.visible=false;scene.add(g);churu.g=g;churu.blob=blob}
+const _ray=new V3();
+function updateChuru(){if(!churu.on||!churu.g)return;
+  // where your hand is on screen, pushed out to Willow's face height
+  let sx=hand.sx,sy=hand.sy;if(!(sx>0)){const p=project(hand.world);sx=p.x;sy=p.y}
+  screenToLocal(sx,sy,1,_ray);_ray.applyQuaternion(camera.quaternion).normalize();
+  const H=cat.m&&cat.m.rig?0.4:0.3,t=(H-camera.position.y)/(_ray.y||-1e-6);let tip;
+  if(_ray.y<-0.05&&t>0){tip=camera.position.clone().addScaledVector(_ray,t)}else{const f=playerFwd();tip=camera.position.clone().addScaledVector(f,0.9);tip.y=H}
+  const dx=tip.x-camera.position.x,dz=tip.z-camera.position.z,dh=Math.hypot(dx,dz),cl=clamp(dh,0.75,2.2);
+  tip.x=camera.position.x+dx/(dh||1)*cl;tip.z=camera.position.z+dz/(dh||1)*cl;tip.y=H;churu.tip.copy(tip);
+  churu.g.position.copy(tip);churu.g.lookAt(hand.world);churu.blob.scale.setScalar(Math.max(0.15,churu.amt));
+  if(cat.state==='lick'||cat.state==='goLick')cat.lookAt=churu.tip;}
+function churuStart(){if(!S.running)return;if(S.treats<=0){toast('Out of treats. One refills every 20 seconds.');return}
+  if(!churu.g)buildChuru();S.treats--;churu.on=true;churu.amt=1;churu.g.visible=true;updateChuru();
+  if(['pounce','eat','goEat','swat'].includes(cat.state))return;if(cat.state==='pet')purr(false);
+  cat.wasAsking=cat.state==='ask';setState('goLick',9);tip('churu','Hold it still near her face. Let go to put it away.');blip()}
+function churuEnd(finished){if(!churu.on)return;churu.on=false;if(churu.g)churu.g.visible=false;cat.lookAt=null;purr(false);
+  if(finished){S.trust+=cat.wasAsking?10:6;moment('licked the churu clean');heartBurst(12);setState('happy',3.4)}}
 function tossTreat(){
   audio();if(!S.running)return;
   if(S.treats<=0){toast('Out of treats. One refills every 20 seconds.');return}
@@ -800,7 +836,7 @@ function petCheck(dt){
 }
 
 /* ---------------- audio ---------------- */
-let AC=null,purrNode=null;
+let AC=null,purrNode=null,purrOn=false;
 function audio(){if(!AC){try{AC=new(window.AudioContext||window.webkitAudioContext)()}catch(e){return}}if(AC.state==='suspended')AC.resume()}
 function noiseBuf(sec){const b=AC.createBuffer(1,AC.sampleRate*sec,AC.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;return b}
 function meow(kind){cat.mouthDur=kind?0.32:0.68;cat.mouthT=cat.mouthDur;if(!AC||!S.sound)return;const t=AC.currentTime,o=AC.createOscillator(),f=AC.createBiquadFilter(),g=AC.createGain();
@@ -859,7 +895,7 @@ holdBtn($('walkBtn'),()=>S.walkHeld=true,()=>S.walkHeld=false);
 holdBtn($('leftBtn'),()=>S.turn=1,()=>S.turn=0);
 holdBtn($('rightBtn'),()=>S.turn=-1,()=>S.turn=0);
 holdBtn($('lockBtn'),()=>{S.reelHeld=true;S.reelHoldT=0},()=>{if(S.reelHeld&&S.reelHoldT<0.35){rope.locked=!rope.locked;toast(rope.locked?'Reel locked. The leash stays this length.':'Reel free. It lets out line and winds back in.')}S.reelHeld=false});
-$('treatBtn').addEventListener('click',tossTreat);
+{let tT=0,held=false,tm=null;holdBtn($('treatBtn'),()=>{tT=performance.now();held=false;tm=setTimeout(()=>{held=true;churuStart()},330)},()=>{clearTimeout(tm);if(held)churuEnd(false);else if(performance.now()-tT<330)tossTreat();held=false})}
 addEventListener('keydown',e=>{if(e.repeat)return;const k=e.key.toLowerCase();if(k==='w'||k==='arrowup')S.walkHeld=true;if(k==='a'||k==='arrowleft')S.turn=1;if(k==='d'||k==='arrowright')S.turn=-1;if(k==='t')tossTreat();if(k==='l')rope.locked=!rope.locked;if(k==='r')S.reelHeld=true,S.reelHoldT=1});
 addEventListener('keyup',e=>{const k=e.key.toLowerCase();if(k==='w'||k==='arrowup')S.walkHeld=false;if(['a','d','arrowleft','arrowright'].includes(k))S.turn=0;if(k==='r')S.reelHeld=false});
 document.querySelectorAll('.pick').forEach(b=>b.addEventListener('click',()=>{S.catKey=b.dataset.cat;setCat(S.catKey);save();setState('lookback',2.5);audio();meow(1)}));
@@ -890,7 +926,7 @@ async function startAR(){
 }
 function resetWorld(){
   for(const it of items)despawn(it);items.length=0;spawnT=0;
-  S.player.set(0,0,0);S.heading=0;ori.off=null;S.moveQueue=0;
+  S.player.set(0,0,0);S.heading=0;ori.off=null;S.moveQueue=0;if(churu.on)churuEnd(false);
   cat.x=0;cat.z=-1.45;cat.yaw=Math.PI;cat.spd=0;cat.want=0;cat.focus=null;cat.askTimer=rnd(22,35);cat.scratchCd=5;cat.petCd=0;
   rope.len=1.7;rope.locked=false;rope.init=false;hand.local.set(0.1,-0.3,-0.45);
 }
@@ -953,6 +989,8 @@ function simulate(dt){
   // AI
   catAI(dt);
   if(S.running)petCheck(dt);
+  if(S.running)updateChuru();
+  if(cat.state==='lick'&&S.running&&!purrOn){purr(true);purrOn=true}else if(cat.state!=='lick'&&cat.state!=='pet'&&purrOn){purrOn=false}
   // reel
   const ringY=cat.ringW.y>0.05?cat.ringW.y:0.33*COATS[S.catKey].scale;const dy=Math.max(0,hand.world.y-ringY);
   if(S.reelHeld){S.reelHoldT+=dt;if(S.reelHoldT>0.35){rope.len=Math.max(Math.max(MINLEN,dy+0.12),rope.len-0.9*dt)}}
@@ -1006,6 +1044,7 @@ function simulate(dt){
   animateCat(dt);
   // rope
   cat.m.root.updateMatrixWorld(true);cat.m.ring.getWorldPosition(cat.ringW);
+  if(cat.state==='lick'||cat.state==='goLick'){cat.m.head.getWorldPosition(_v);const fx=Math.sin(cat.yaw),fz=Math.cos(cat.yaw);cat.noseOff=clamp((_v.x-cat.x)*fx+(_v.z-cat.z)*fz+0.07,0.15,0.45)}
   const show=S.running;ropeMesh.visible=show;handle.visible=show;
   if(show){if(!rope.init)ropeReset(hand.world,cat.ringW);ropeStep(dt/2,hand.world,cat.ringW);ropeStep(dt/2,hand.world,cat.ringW);ropeMeshUpdate();
     rope.taut=clamp(1-rope.slack/0.06,0,1);ropeMat.emissive.setRGB(0.15*rope.taut,0.03*rope.taut,0);
@@ -1027,7 +1066,7 @@ function animateCat(dt){
   const bpY=(rig?rig.hip.y:0.2)+crouch+bob;m.bp.position.y=bpY;m.bp.rotation.x=pitch;
   // head
   let hp=pose.hp,hy=pose.hy;
-  if(pose.lookCam>0.01){m.head.getWorldPosition(_v);const loc=m.bp.worldToLocal(camera.position.clone()).sub(m.bp.worldToLocal(_v.clone()));
+  if(pose.lookCam>0.01){m.head.getWorldPosition(_v);const loc=m.bp.worldToLocal((cat.lookAt||camera.position).clone()).sub(m.bp.worldToLocal(_v.clone()));
     let yc=Math.atan2(loc.x,loc.z),pc=-Math.atan2(loc.y,Math.hypot(loc.x,loc.z));if(Math.abs(yc)>1.9){yc=0;pc=0}
     hy=lerp(hy,clamp(yc,-1.2,1.2),pose.lookCam);hp=lerp(hp,clamp(pc-pose.pitch*0.0,-0.75,0.5),pose.lookCam)}
   if(cat.state==='eat')hp+=Math.sin(S.time*9)*0.1;
@@ -1097,7 +1136,7 @@ function frame(now){
 }
 $('loading').remove();
 requestAnimationFrame(frame);
-window.__leash={S,cat,rope,hand,items,setState,tossTreat,startRun,endRun,camera,project,V3}; // debug handle
+window.__leash={S,cat,rope,hand,items,setState,tossTreat,startRun,endRun,camera,project,V3,churuTip:()=>churu.tip,churuAmt:()=>churu.amt}; // debug handle
 }
 try{main()}catch(e){console.error(e);const l=$('loading');if(l)l.textContent='Something went wrong starting the game: '+e.message}
 }
