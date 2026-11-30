@@ -358,12 +358,12 @@ function buildRigCat(coat,D){
     const lc=D.lidColor||[0.24,0.15,0.14],lidMat=std(new T.Color().setRGB(lc[0],lc[1],lc[2],T.SRGBColorSpace),{roughness:0.95});
     const lg=new T.SphereGeometry(1,16,12);root.updateMatrixWorld(true);
     // bigger, brighter glossy eyes over the painted ones: dark rim, bright blue iris, slit pupil, catchlight
-    const rimM=std(0x1a1210,{roughness:0.6}),irisM=new T.MeshPhysicalMaterial({color:0x86bdf5,emissive:0x1d3f66,emissiveIntensity:0.55,roughness:0.12,clearcoat:1,clearcoatRoughness:0.05}),
+    const rimM=std(0x1a1210,{roughness:0.6}),irisM=new T.MeshPhysicalMaterial({color:0x72a8e6,emissive:0x1a3a63,emissiveIntensity:0.55,roughness:0.12,clearcoat:1,clearcoatRoughness:0.05}),
       pupM=std(0x060608,{roughness:0.15}),hiM=new T.MeshBasicMaterial({color:0xffffff});
     D.eyes.forEach(e=>{const nv=new V3().fromArray(e.n).normalize(),q=new T.Quaternion().setFromUnitVectors(new V3(0,0,1),nv),side=e.p[0]>0?1:-1;
       const part=(mat,sx,sy,sz,off,dx=0,dy=0)=>{const o=new T.Mesh(lg,mat);o.position.fromArray(e.p).addScaledVector(nv,off);
         if(dx||dy)o.position.add(new V3(dx,dy,0).applyQuaternion(q));o.quaternion.copy(q);o.scale.set(sx,sy,sz);ms.add(o);o.updateMatrixWorld(true);bones[idx.Head_2].attach(o);return o};
-      part(rimM,0.0192,0.0166,0.004,0.0012);part(irisM,0.0174,0.015,0.0048,0.0018);part(pupM,0.0055,0.0108,0.0035,0.0036);
+      part(rimM,0.0192,0.0166,0.004,0.0012);part(irisM,0.0174,0.015,0.0048,0.0018);part(pupM,0.0088,0.0124,0.0035,0.0036);
       part(hiM,0.0026,0.0026,0.002,0.0052,-side*0.0036,0.005);
       const lid=new T.Mesh(lg,lidMat);lid.position.fromArray(e.p).addScaledVector(nv,0.0058);lid.quaternion.copy(q);
       lid.scale.set(0.0212,0.0186,0.006);lid.visible=false;ms.add(lid);lid.updateMatrixWorld(true);bones[idx.Head_2].attach(lid);
