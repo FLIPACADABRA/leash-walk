@@ -291,6 +291,98 @@ function buildCat(coat){
   return {root,roll,bp,head,ears,eyes,legs,tail,ring,shadow};
 }
 
+/* ---------------- Willow's sculpted, rigged model (willow-model.js + textures) ---------------- */
+let WMODEL=null,WTEX=null;
+const MS=0.72; // model units -> metres
+function loadWillowModel(){
+  if(window.WILLOW_MODEL){WMODEL=window.WILLOW_MODEL;return}
+  const sc=document.createElement('script');sc.src='willow-model.js';
+  sc.onload=()=>{if(window.WILLOW_MODEL){WMODEL=window.WILLOW_MODEL;if(S.catKey==='willow')setCat('willow')}};
+  sc.onerror=()=>{};document.head.appendChild(sc);
+}
+function b64arr(str,Type){const bin=atob(str),u8=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);return new Type(u8.buffer)}
+function willowTextures(){
+  if(WTEX)return WTEX;const L=new T.TextureLoader();
+  const c=L.load('willow_color.jpg');c.colorSpace=T.SRGBColorSpace;c.anisotropy=4;
+  WTEX={c,n:L.load('willow_normal.jpg')};return WTEX}
+function buildRigCat(coat,D){
+  const root=new T.Group(),roll=new T.Group(),bp=new T.Group(),off=new T.Group(),ms=new T.Group();
+  root.add(roll);roll.add(bp);bp.add(off);off.add(ms);ms.scale.setScalar(MS);
+  const lo=D.bounds[0],hi=D.bounds[1],q=b64arr(D.pos,Uint16Array),n=q.length/3,P=new Float32Array(n*3);
+  for(let i=0;i<n;i++)for(let k=0;k<3;k++)P[i*3+k]=lo[k]+q[i*3+k]/65535*(hi[k]-lo[k]);
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.BufferAttribute(P,3));
+  g.setAttribute('normal',new T.BufferAttribute(b64arr(D.nor,Int8Array),3,true));
+  g.setAttribute('uv',new T.BufferAttribute(b64arr(D.uv,Uint16Array),2,true));
+  g.setAttribute('skinIndex',new T.BufferAttribute(b64arr(D.joints,Uint8Array),4));
+  g.setAttribute('skinWeight',new T.BufferAttribute(b64arr(D.weights,Uint8Array),4,true));
+  g.setIndex(new T.BufferAttribute(b64arr(D.index,D.index32?Uint32Array:Uint16Array),1));
+  const bones=[],idx={};
+  D.bones.forEach((b,i)=>{const o=new T.Bone();o.name=b.name;o.position.fromArray(b.pos);o.quaternion.fromArray(b.quat);bones.push(o);idx[b.name]=i;(b.parent<0?ms:bones[b.parent]).add(o)});
+  const rest=bones.map(o=>o.quaternion.clone()),Wr=[],WrInv=[];
+  D.bones.forEach((b,i)=>{const w=b.parent<0?rest[i].clone():Wr[b.parent].clone().multiply(rest[i]);Wr.push(w);WrInv.push(w.clone().invert())});
+  const tex=willowTextures();
+  const mesh=new T.SkinnedMesh(g,new T.MeshStandardMaterial({map:tex.c,normalMap:tex.n,roughness:0.9,metalness:0}));
+  mesh.frustumCulled=false;ms.add(mesh);
+  const hip=new V3(0,0.30,-0.05).multiplyScalar(MS);
+  bp.position.set(0,hip.y,hip.z);off.position.set(0,-hip.y-0.021*MS,-hip.z);
+  root.updateMatrixWorld(true);mesh.bind(new T.Skeleton(bones));
+  // pink harness fitted to her chest, behind the ruff
+  let rx=0,yt=0,yb=1;const hz=0.17;
+  for(let i=0;i<n;i++){const y=P[i*3+1],z=P[i*3+2];if(Math.abs(z-hz)<0.012&&y>0.22&&y<0.47){rx=Math.max(rx,Math.abs(P[i*3]));yt=Math.max(yt,y);yb=Math.min(yb,y)}}
+  if(!rx){rx=0.17;yt=0.46;yb=0.24}
+  const harn=std(coat.harness,{roughness:0.6});
+  const ht=new T.Mesh(new T.TorusGeometry(1,0.055,8,48),harn);ht.scale.set(rx*0.97,(yt-yb)/2*0.97,1);ht.position.set(0,(yt+yb)/2,hz);ms.add(ht);
+  const dr=new T.Mesh(new T.TorusGeometry(0.02,0.005,6,16),std(0xc8c8c4,{metalness:0.9,roughness:0.3}));dr.position.set(0,yt+0.006,hz);dr.rotation.y=Math.PI/2;ms.add(dr);
+  const ring=new T.Object3D();ring.position.set(0,yt+0.02,hz);ms.add(ring);
+  // legs (order matches the procedural cat: front -x, front +x, back -x, back +x)
+  const W=nm=>new V3().fromArray(D.bones[idx[nm]].world);
+  const legs=[['0_Right_Limb_1','0_Right_Limb_2','0_Right_Limb_3',1],['0_Left_Limb_1','0_Left_Limb_2','0_Left_Limb_3',1],
+              ['1_Right_Limb_0','1_Right_Limb_1','1_Right_Limb_2',0],['1_Left_Limb_0','1_Left_Limb_1','1_Left_Limb_2',0]].map(([a,b,c,front])=>{
+    const A=W(a),B=W(b),C=W(c),rAB=Math.atan2(B.y-A.y,B.z-A.z),rBC=Math.atan2(C.y-B.y,C.z-B.z),rAC=Math.atan2(C.y-A.y,C.z-A.z);
+    const foot=ms.localToWorld(C.clone());
+    return {ui:idx[a],li:idx[b],ei:idx[c],A,B,C,L1:Math.hypot(B.y-A.y,B.z-A.z),L2:Math.hypot(C.y-B.y,C.z-B.z),rAB,rBC,sign:Math.sign(angDiff(rAC,rAB))||1,
+            front:!!front,s:C.x>0?1:-1,foot,t:foot.clone()}});
+  const shadow=makeBlob(0.4,0.66,0.95);
+  return {root,roll,bp,head:bones[idx.Head_1],ears:[],eyes:[],legs:[],tail:[],ring,shadow,
+    rig:{bones,rest,Wr,WrInv,legs,ms,hip,neck:[idx.Head_0,idx.Head_1],tail:['bone_23','bone_24','bone_25','bone_26','Tail_0'].map(nm=>idx[nm]).filter(i=>i!=null),pitchK:0.55,crouchK:0.8}};
+}
+const _qa=new T.Quaternion(),_qb=new T.Quaternion(),_qD=new T.Quaternion(),_ax=new V3(1,0,0),_ay=new V3(0,1,0),_az=new V3(0,0,1),_tv=new V3();
+function qEul(x,y,z,out){out.setFromAxisAngle(_ay,y);if(x)out.multiply(_qa.setFromAxisAngle(_ax,x));if(z)out.multiply(_qa.setFromAxisAngle(_az,z));return out}
+function boneDelta(R,i,D){_qb.copy(R.WrInv[i]).multiply(D).multiply(R.Wr[i]);R.bones[i].quaternion.copy(R.rest[i]).multiply(_qb)}  // rotate bone by D in body space
+function animateRig(m,pose,legsMode,amp,pitch,hp,hy,tilt,dt){
+  const R=m.rig,D=_qD;
+  for(let i=0;i<R.bones.length;i++)R.bones[i].quaternion.copy(R.rest[i]);
+  qEul(hp*0.45,hy*0.5,0,D);boneDelta(R,R.neck[0],D);
+  qEul(hp*0.55,hy*0.5,tilt,D);boneDelta(R,R.neck[1],D);
+  const n=R.tail.length;
+  R.tail.forEach((bi,i)=>{const up=i===0?pose.tailUp-0.3:(i>=n-2?pose.tailCurl*0.8:0.06);
+    const sw=Math.sin(S.time*pose.tailFreq*Math.PI-i*0.6)*pose.tailAmp*(0.3+i*0.18);
+    qEul(up+(i===0?Math.sin(S.time*0.7)*0.05:0),sw,0,D);boneDelta(R,bi,D)});
+  m.root.updateMatrixWorld(true);
+  const offs=[0,Math.PI,Math.PI*1.5,Math.PI*0.5],k=1-Math.exp(-12*dt);
+  R.legs.forEach((L,i)=>{
+    let tx=L.foot.x,ty=L.foot.y,tz=L.foot.z,ik=true;const ph=cat.phase+offs[i];
+    if(legsMode==='gait'){tz+=-Math.sin(ph)*amp*0.16;ty+=Math.max(0,-Math.cos(ph))*0.03*Math.min(1,amp*3)}
+    else if(legsMode==='sit'||legsMode==='swat'){if(!L.front)tz+=0.075;else if(legsMode==='swat'&&i===1&&cat.t<0.45){tz+=0.1;ty=0.13}}
+    else if(legsMode==='fold'){if(L.front){tz-=0.05;ty=0.015}else{tz+=0.06;ty=0.015}}
+    else if(legsMode==='reach'){if(L.front)tz+=0.13}
+    else if(legsMode==='scratch'){if(L.front){tz+=0.07;ty=0.3+L.s*Math.sin(S.time*11)*0.035}}
+    else if(legsMode==='splay')ik=false;
+    L.t.x=lerp(L.t.x,tx,k);L.t.y=lerp(L.t.y,ty,k);L.t.z=lerp(L.t.z,tz,k);
+    if(!ik){qEul(L.front?-0.45:0.5,0,L.s*0.3,D);boneDelta(R,L.ui,D);return}
+    _tv.copy(L.t);m.root.localToWorld(_tv);R.ms.worldToLocal(_tv);   // paw target in body space
+    const A=L.A,L1=L.L1,L2=L.L2,dz=_tv.z-A.z,dy=_tv.y-A.y;
+    const dd=clamp(Math.hypot(dz,dy),Math.abs(L1-L2)+1e-3,L1+L2-1e-3),at=Math.atan2(dy,dz);
+    const a=Math.acos(clamp((L1*L1+dd*dd-L2*L2)/(2*L1*dd),-1,1)),nAB=at+L.sign*a;
+    const Bz=A.z+L1*Math.cos(nAB),By=A.y+L1*Math.sin(nAB),nBC=Math.atan2(A.y+dd*Math.sin(at)-By,A.z+dd*Math.cos(at)-Bz);
+    const th1=angDiff(nAB,L.rAB),th2=angDiff(nBC,L.rBC);
+    qEul(th1,0,0,D);boneDelta(R,L.ui,D);
+    qEul(th2-th1,0,0,D);boneDelta(R,L.li,D);
+    qEul(-pitch-th2,0,0,D);boneDelta(R,L.ei,D);   // keep the paw flat on the floor
+  });
+}
+
 /* ---------------- poses ---------------- */
 const P0={pitch:0,crouch:0,roll:0,hp:0,hy:0,tailUp:0.55,tailCurl:0.15,tailAmp:0.22,tailFreq:1.6,ears:0,eyes:1,lookCam:0};
 const POSES={
@@ -322,7 +414,7 @@ const cat={m:null,x:0,z:-1.4,yaw:Math.PI,spd:0,want:0,state:'sit',t:0,dur:3,focu
   petT:0,petIdle:0,petCd:0,scratchCd:6,askTimer:rnd(25,40),dragAcc:0,yankCd:0,lookT:0,ringW:new V3()};
 function setCat(key){
   if(cat.m){scene.remove(cat.m.root);scene.remove(cat.m.shadow)}
-  cat.m=buildCat(COATS[key]);scene.add(cat.m.root);scene.add(cat.m.shadow);
+  cat.m=(key==='willow'&&WMODEL)?buildRigCat(COATS[key],WMODEL):buildCat(COATS[key]);scene.add(cat.m.root);scene.add(cat.m.shadow);
   $('catName').textContent=COATS[key].name;
   if(typeof ropeMat!=='undefined')ropeMat.color.setHex(COATS[key].leash);
   document.querySelectorAll('.pick').forEach(b=>b.classList.toggle('sel',b.dataset.cat===key));
@@ -755,7 +847,7 @@ function simulate(dt){
   catAI(dt);
   if(S.running)petCheck(dt);
   // reel
-  const ringY=0.33*COATS[S.catKey].scale;const dy=Math.max(0,hand.world.y-ringY);
+  const ringY=cat.ringW.y>0.05?cat.ringW.y:0.33*COATS[S.catKey].scale;const dy=Math.max(0,hand.world.y-ringY);
   if(S.reelHeld){S.reelHoldT+=dt;if(S.reelHoldT>0.35){rope.len=Math.max(Math.max(MINLEN,dy+0.12),rope.len-0.9*dt)}}
   const Rr=()=>Math.sqrt(Math.max(rope.len*rope.len-dy*dy,0.04));
   // 1) player / reel drags the cat
@@ -820,17 +912,19 @@ function animateCat(dt){
   const amp=Math.min(0.62,spd*1.25),bob=Math.abs(Math.sin(cat.phase))*0.007*Math.min(1,amp*2);
   let crouch=pose.crouch;if(cat.state==='wiggle')m.roll.rotation.z=Math.sin(S.time*14)*0.06;else m.roll.rotation.z=pose.roll;
   if(cat.state==='eat')crouch+=Math.sin(S.time*9)*0.004;
-  m.roll.position.y=Math.sin(pose.roll)*0.075;
-  const bpY=0.2+crouch+bob;m.bp.position.y=bpY;m.bp.rotation.x=pose.pitch;
+  m.roll.position.y=Math.sin(pose.roll)*(m.rig?0.135:0.075);
+  const rig=m.rig,pitch=rig?pose.pitch*rig.pitchK:pose.pitch;if(rig)crouch=Math.max(crouch*rig.crouchK,-0.072);
+  const bpY=(rig?rig.hip.y:0.2)+crouch+bob;m.bp.position.y=bpY;m.bp.rotation.x=pitch;
   // head
   let hp=pose.hp,hy=pose.hy;
-  if(pose.lookCam>0.01){m.head.getWorldPosition(_v);const loc=m.bp.worldToLocal(camera.position.clone()).sub(m.head.position);
+  if(pose.lookCam>0.01){m.head.getWorldPosition(_v);const loc=m.bp.worldToLocal(camera.position.clone()).sub(m.bp.worldToLocal(_v.clone()));
     let yc=Math.atan2(loc.x,loc.z),pc=-Math.atan2(loc.y,Math.hypot(loc.x,loc.z));if(Math.abs(yc)>1.9){yc=0;pc=0}
     hy=lerp(hy,clamp(yc,-1.2,1.2),pose.lookCam);hp=lerp(hp,clamp(pc-pose.pitch*0.0,-0.75,0.5),pose.lookCam)}
   if(cat.state==='eat')hp+=Math.sin(S.time*9)*0.1;
   if(cat.state==='sniff')hy+=Math.sin(S.time*2.3)*0.3;
   if(cat.state==='pet')hy+=Math.sin(S.time*1.7)*0.15;
-  m.head.rotation.set(hp,hy,cat.state==='lookback'||cat.state==='ask'?Math.sin(S.time*1.2)*0.12:0,'YXZ');
+  const tilt=cat.state==='lookback'||cat.state==='ask'?Math.sin(S.time*1.2)*0.12:0;
+  if(rig)animateRig(m,pose,legsMode,amp,pitch,hp,hy,tilt,dt);else m.head.rotation.set(hp,hy,tilt,'YXZ');
   // ears
   for(const e of m.ears){e.g.rotation.x=-0.1+pose.ears*0.6;e.g.rotation.z=-e.s*(0.32-Math.min(0,pose.ears)*0.9);
     if(Math.random()<dt*0.3)e.g.rotation.x+=0.3}
@@ -881,7 +975,7 @@ let hudT=0;
 /* ---------------- loop ---------------- */
 function resize(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
 addEventListener('resize',resize);resize();
-setCat(S.catKey);scene.background=SKY;scene.fog=new T.Fog(SKY,10,40);
+loadWillowModel();setCat(S.catKey);scene.background=SKY;scene.fog=new T.Fog(SKY,10,40);
 let last=performance.now();
 function frame(now){
   const dt=Math.min(0.05,Math.max(0.001,(now-last)/1000));last=now;
