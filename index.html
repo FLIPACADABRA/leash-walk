@@ -343,9 +343,20 @@ function buildRigCat(coat,D){
     const foot=ms.localToWorld(C.clone());
     return {ui:idx[a],li:idx[b],ei:idx[c],A,B,C,L1:Math.hypot(B.y-A.y,B.z-A.z),L2:Math.hypot(C.y-B.y,C.z-B.z),rAB,rBC,sign:Math.sign(angDiff(rAC,rAB))||1,
             front:!!front,s:C.x>0?1:-1,foot,t:foot.clone()}});
+  // eyelids: caps in her mask colour over the painted eyes, attached to the head so they follow it
+  const lids=[];
+  if(D.eyes&&D.eyes.length&&idx.Head_2!=null){
+    const lc=D.lidColor||[0.24,0.15,0.14],lidMat=std(new T.Color().setRGB(lc[0],lc[1],lc[2],T.SRGBColorSpace),{roughness:0.95});
+    const lg=new T.SphereGeometry(1,16,12);root.updateMatrixWorld(true);
+    D.eyes.forEach(e=>{const nv=new V3().fromArray(e.n).normalize(),lid=new T.Mesh(lg,lidMat);
+      lid.position.fromArray(e.p).addScaledVector(nv,0.0015);lid.quaternion.setFromUnitVectors(new V3(0,0,1),nv);
+      lid.scale.set(0.0135,0.0105,0.004);lid.visible=false;ms.add(lid);lid.updateMatrixWorld(true);bones[idx.Head_2].attach(lid);
+      lids.push({m:lid,sy:0.0105})});
+  }
+  const ears=['ear_L','ear_R'].filter(nm=>idx[nm]!=null).map(nm=>({i:idx[nm],s:nm==='ear_L'?1:-1,flick:0,next:rnd(1,4)}));
   const shadow=makeBlob(0.4,0.66,0.95);
   return {root,roll,bp,head:bones[idx.Head_1],ears:[],eyes:[],legs:[],tail:[],ring,shadow,
-    rig:{bones,rest,Wr,WrInv,legs,ms,hip,neck:[idx.Head_0,idx.Head_1],tail:['bone_23','bone_24','bone_25','bone_26','Tail_0'].map(nm=>idx[nm]).filter(i=>i!=null),pitchK:0.55,crouchK:0.8}};
+    rig:{bones,rest,Wr,WrInv,legs,ms,hip,ears,lids,neck:[idx.Head_0,idx.Head_1],tail:['bone_23','bone_24','bone_25','bone_26','Tail_0'].map(nm=>idx[nm]).filter(i=>i!=null),pitchK:0.55,crouchK:0.8}};
 }
 const _qa=new T.Quaternion(),_qb=new T.Quaternion(),_qD=new T.Quaternion(),_ax=new V3(1,0,0),_ay=new V3(0,1,0),_az=new V3(0,0,1),_tv=new V3();
 function qEul(x,y,z,out){out.setFromAxisAngle(_ay,y);if(x)out.multiply(_qa.setFromAxisAngle(_ax,x));if(z)out.multiply(_qa.setFromAxisAngle(_az,z));return out}
@@ -359,6 +370,9 @@ function animateRig(m,pose,legsMode,amp,pitch,hp,hy,tilt,dt){
   R.tail.forEach((bi,i)=>{const up=i===0?pose.tailUp-0.3:(i>=n-2?pose.tailCurl*0.8:0.06);
     const sw=Math.sin(S.time*pose.tailFreq*Math.PI-i*0.6)*pose.tailAmp*(0.3+i*0.18);
     qEul(up+(i===0?Math.sin(S.time*0.7)*0.05:0),sw,0,D);boneDelta(R,bi,D)});
+  R.ears.forEach(e=>{e.next-=dt;if(e.next<0){e.flick=1;e.next=rnd(1.5,5)}e.flick=Math.max(0,e.flick-dt*6);
+    const ea=pose.ears,fl=Math.sin(e.flick*Math.PI)*0.45;
+    qEul(ea*0.55-fl*0.6,0,e.s*(Math.min(0,ea)*0.9-fl*0.25),D);boneDelta(R,e.i,D)});
   m.root.updateMatrixWorld(true);
   const offs=[0,Math.PI,Math.PI*1.5,Math.PI*0.5],k=1-Math.exp(-12*dt);
   R.legs.forEach((L,i)=>{
@@ -932,6 +946,7 @@ function animateCat(dt){
   cat.blinkT-=dt;if(cat.blinkT<0){cat.blink=0;cat.blinkT=rnd(2,5)}cat.blink=Math.min(1,cat.blink+dt*8);
   let eo=pose.eyes*(cat.blink<0.5?0.1:1);if(cat.state==='lookback'){const lt=cat.lookT;if(lt>0.6&&lt<1.5)eo=0.15}
   for(const y of m.eyes)y.scale.y=Math.max(0.08,eo);
+  if(m.rig&&m.rig.lids)for(const l of m.rig.lids){const c=clamp(1-eo,0,1);l.m.visible=c>0.04;l.m.scale.y=l.sy*Math.max(0.05,c)}
   // legs
   const shoulderY=bpY-0.26*Math.sin(pose.pitch),hipY=bpY,LL=0.2,offs=[0,Math.PI,Math.PI*1.5,Math.PI*0.5];
   m.legs.forEach((L,i)=>{let sw=0,sc=null,sz=0;const h=L.front?shoulderY:hipY;
